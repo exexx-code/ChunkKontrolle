@@ -29,6 +29,7 @@ val botTest by tasks.registering(JavaExec::class) {
     mainClass.set("de.chunkbug.ChunkBotTest")
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
 }
+tasks.test { enabled = false } // kein JUnit, geprüft wird mit botTest
 tasks.check { dependsOn(botTest) }
 
 tasks.remapJar {
