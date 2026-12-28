@@ -229,12 +229,15 @@ abstract class ChunkBot {
         }
         done = true;
         msg("§aChunk OK – Item eingesaugt" + (lampSeenOn ? ", Lampe ging an." : ".") + " Nächster Test nach dem nächsten Beitritt oder #cb start.");
+        boolean wasLocked = locked; // gespeichert, busyAnnounced nicht: nach einem Neustart weiß nur das noch, dass der Chunk kaputt war
         if (locked) { outbox.addAll(commands(unlockCommands)); locked = false; saveState(); }
+        boolean wasBusy = busyAnnounced;
         if (busyAnnounced) {
             busyAnnounced = false;
             plotChat(textDone);
-            discord("🟢 Chunk ist wieder OK, es geht weiter.");
-        } else if (problemReported) discord("🟢 Problem behoben, Chunk OK.");
+        }
+        if (wasBusy || wasLocked) discord("🟢 Chunk ist wieder OK, es geht weiter.");
+        else if (problemReported) discord("🟢 Problem behoben, Chunk OK.");
         problemReported = false;
         set(State.IDLE);
     }

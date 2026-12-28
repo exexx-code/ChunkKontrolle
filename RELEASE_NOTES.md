@@ -35,6 +35,7 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 ## Bugfixes und Änderungen
 
 ### 1.3.1
+- **Discord meldet „wieder OK“ jetzt auch dann,** wenn Minecraft neu gestartet wurde, während das Plot gesperrt war.
 - **Nach „Chunk OK“ ist Schluss.** Der Bot wirft ein Item, und wenn der Chunk funktioniert, nimmt er keins mehr. Er testet erst wieder nach einem neuen Beitritt, Serverwechsel, Neustart oder `#cb start`. Ist der Chunk kaputt, wiederholt er den Vorgang wie bisher. Geht der Chunk zwischendurch kaputt, merkt er es erst beim nächsten Test.
 - **Der Bot nimmt nur noch ein Item aus der Kiste.** Den Rest des Stapels legt er sofort zurück.
 - **Farbcodes in der Signatur stören nicht mehr:** `&f&lChunkKontrolle` findet jetzt dasselbe wie `ChunkKontrolle`.

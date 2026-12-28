@@ -84,7 +84,7 @@ public class ChunkBotTest {
     static int tests;
     static void check(boolean ok, String name, Sim s) {
         tests++;
-        if (!ok) throw new AssertionError(name + "\nZustand " + s.state + ", " + s.log);
+        if (!ok) throw new AssertionError(name + "\nZustand " + s.state + ", Discord " + s.dc + ", " + s.log);
     }
 
     public static void main(String[] args) {
@@ -183,6 +183,7 @@ public class ChunkBotTest {
         s = new Sim(); s.hopper = false; s.lockCommands = "/a;/b;/c;/d;/e;/f;/g;/h;/i;/j"; s.run(150); check(s.tps == 1, "lange Befehlsliste: Weg-Befehl nur einmal", s);
         old = new Sim(); old.hopper = false; old.lockCommands = sperren; old.run(100);
         s = new Sim(); s.time = old.time; s.atPos = false; s.awayUntil = old.awayUntil; s.locked = old.locked; s.unlockCommands = frei; s.resume(); s.run(700);
+        check(s.dc.stream().filter(l -> l.contains("wieder OK")).count() == 1, "Discord: wieder OK auch nach Neustart", s);
         check(s.count("CMD /p undeny *") == 3 && !s.locked, "nach Neustart trotzdem entsperren", s);
         s = new Sim(); s.locked = true; s.unlockCommands = frei; while (s.locked && s.time < 1_100_000) s.run(0.05); check(!s.locked, "Entsperren eingereiht", s); s.enabled = false; s.reset();
         check(s.locked && s.count("evtl. noch gesperrt") == 1, "Stop mitten im Entsperren: merken und melden", s);
