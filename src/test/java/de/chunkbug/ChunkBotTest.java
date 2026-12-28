@@ -10,7 +10,7 @@ public class ChunkBotTest {
         long time = 1_000_000;
         boolean atPos = true, hopper = true, lampWired = true, lampExists = true, serverDrops = true, pickup, chestReachable = true, invFull, tpWorks = true;
         boolean open, holding, otherAddonSwitchesSlot;
-        int inv, lying, chest = 64, thrown, wrongThrown, lampTicks, tps, clicks;
+        int mostInv, inv, lying, chest = 64, thrown, wrongThrown, lampTicks, tps, clicks;
         long contentDelay, openedAt, clickLag = 300; int rejectClicks, autoClose, stolen; // Kiste: Inhalt kommt später, Server lehnt Klicks ab, Kiste geht von selbst zu
         long tpAt = -1; boolean tpTo;
         final List<long[]> queue = new ArrayList<>(); // {Zeitpunkt, Aktion}
@@ -58,7 +58,7 @@ public class ChunkBotTest {
         boolean takeFromChest() { 
             if (chest == 0 || time - openedAt < contentDelay) return false;
             if (invFull) return true;
-            inv += chest; stolen = chest; chest = 0; // Client zeigt es sofort, der Server kann es zurücknehmen
+            inv++; stolen = 1; chest--; mostInv = Math.max(mostInv, inv); // Client zeigt es sofort, der Server kann es zurücknehmen
             if (rejectClicks > 0) { rejectClicks--; queue.add(new long[]{time + clickLag, 5}); }
             return true;
         }
@@ -74,7 +74,8 @@ public class ChunkBotTest {
             else if (!c.startsWith("/")) { if (!plot) globalMsgs++; else { plotMsgs++; if (!atPos) plotAway++; onMessage("", "[Plot-Chat][5;9] Supreme ┃ BotMax : " + c); } }
         }
         void pay(String line) { onMessage("§r§6Supreme§r§8 ┃ §r§6X §r§ahat dir $1 gegeben.§r", line); }
-        void msg(String t) { log.add(t); }
+        boolean again = true; // für Dauerläufe: nach jedem OK so tun, als wäre der Bot neu beigetreten
+        void msg(String t) { log.add(t); if (again && t.contains("Chunk OK")) rejoined(); }
         void saveState() { }
         final List<String> dc = new ArrayList<>();
         void discord(String t) { dc.add(t); }
@@ -88,7 +89,7 @@ public class ChunkBotTest {
 
     public static void main(String[] args) {
         Sim s = new Sim(); s.run(300);
-        check(s.count("Chunk OK") >= 8 && s.count("KAPUTT") == 0 && s.clicks == 1 && s.count("Lampe ging an") >= 8, "Normalbetrieb: Kiste, werfen, OK", s);
+        check(s.count("Chunk OK") >= 8 && s.count("KAPUTT") == 0 && s.clicks == s.count("genommen") && s.count("Lampe ging an") >= 8, "Normalbetrieb: Kiste, werfen, OK", s);
 
         s = new Sim(); s.hopper = false; s.run(60);
         check(s.count("nicht eingesaugt") == 1 && s.count("CMD /weg") == 1 && !s.atPos, "Trichter kaputt -> weg", s);
@@ -121,11 +122,11 @@ public class ChunkBotTest {
         s = new Sim(); s.chest = 0; s.run(100); check(s.count("Keine signierten") >= 2 && s.clicks <= 4 && !s.open, "leere Kiste: Pause, Kiste zu", s);
         s.chest = 10; s.run(90); check(s.count("Chunk OK") >= 1, "Kiste nachgefüllt", s);
         s = new Sim(); s.invFull = true; s.run(100); check(s.count("ist es voll") >= 2 && s.clicks <= 4, "volles Inventar: kein Kisten-Spam", s);
-        s = new Sim(); s.contentDelay = 4000; s.run(60);
+        s = new Sim(); s.again = false; s.contentDelay = 4000; s.run(60);
         check(s.clicks == 1 && s.count("Keine signierten") == 0 && s.count("Chunk OK") >= 1, "Inhalt kommt spät: Kiste bleibt offen, Item wird genommen", s);
-        s = new Sim(); s.rejectClicks = 2; s.run(60);
+        s = new Sim(); s.again = false; s.rejectClicks = 2; s.run(60);
         check(s.clicks == 1 && s.count("aus der Kiste genommen") == 1 && s.count("Chunk OK") >= 1, "Server lehnt Klick ab: in derselben Kiste nochmal nehmen", s);
-        s = new Sim(); s.autoClose = 2; s.run(60);
+        s = new Sim(); s.again = false; s.autoClose = 2; s.run(60);
         check(s.clicks == 3 && s.count("aus der Kiste genommen") == 1 && s.count("Chunk OK") >= 1, "Kiste geht von selbst zu: gleich nochmal öffnen", s);
         s = new Sim(); s.chestReachable = false; s.run(100); check(s.count("ging nicht auf") >= 2 && s.clicks <= 4, "Kiste zu weit weg", s);
         s = new Sim(); s.inv = 5; s.open = true; s.run(60); check(s.thrown == 0, "offenes Inventar: nichts tun", s);
@@ -188,6 +189,12 @@ public class ChunkBotTest {
         s = new Sim(); s.chest = 0; s.run(400); check(s.count("Keine signierten Items") > 3 && s.dc.size() == 1, "Kiste leer: Discord nur einmal", s);
         s = new Sim(); s.run(1500); check(s.dc.isEmpty(), "läuft alles: Discord bleibt still", s);
 
+        s = new Sim(); s.again = false; s.run(3600); check(s.count("Chunk OK") == 1 && s.thrown == 1 && s.chest == 63 && s.inv == 0, "OK: genau ein Item, dann Schluss", s);
+        s.rejoined(); s.run(600); check(s.count("Chunk OK") == 2 && s.thrown == 2, "neuer Beitritt: genau ein neuer Test", s);
+        s.reset(); s.run(600); check(s.count("Chunk OK") == 3 && s.thrown == 3, "#cb start: genau ein neuer Test", s);
+        s = new Sim(); s.again = false; s.hopper = false; s.run(1500); long kaputt = s.count("KAPUTT"); check(kaputt >= 2 && s.thrown == kaputt, "kaputt: Vorgang wiederholt sich", s);
+        s.hopper = true; s.lying = 0; s.run(1500); check(s.count("Chunk OK") == 1 && s.thrown == s.count("KAPUTT") + 1, "danach OK: ein Item, dann Schluss", s);
+        s = new Sim(); s.run(300); check(s.mostInv == 1 && s.thrown >= 5 && s.chest + s.inv + s.thrown == 64, "nimmt immer nur ein Item", s);
         s = new Sim(); s.chest = 1000; s.run(8 * 3600); check(s.count("KAPUTT") == 0 && s.thrown == s.count("Chunk OK") + (s.state == ChunkBot.State.WAITING || s.state == ChunkBot.State.THROWN ? 1 : 0), "8 Stunden am Stück: jeder Wurf hat ein Urteil", s);
         System.out.println(tests + " Prüfungen OK");
     }

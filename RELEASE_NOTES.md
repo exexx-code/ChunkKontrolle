@@ -1,21 +1,21 @@
-# ChunkBug Checker 1.3.0
+# ChunkBug Checker 1.3.1
 
 LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbug-Chunk noch funktioniert.
 
 ## Installation
 
-1. `ChunkBugAddon-1.3.0.jar` unten unter **Assets** herunterladen.
+1. `ChunkBugAddon-1.3.1.jar` unten unter **Assets** herunterladen.
 2. In den Ordner `%appdata%\.minecraft\LabyMod\addons-1.8` kopieren (Ordner anlegen, falls er fehlt).
 3. **Alte Versionen (1.0 bis 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
 4. LabyMod 1.8.9 starten → Einstellungen → Addons → **ChunkBug Checker**.
 
 ## So funktioniert der Bot
 
-1. Steht er auf seiner Bot-Position und hat kein signiertes Item, holt er sich einen Stack aus der Kiste.
+1. Steht er auf seiner Bot-Position und hat kein signiertes Item, holt er sich ein Item aus der Kiste.
 2. Er dreht sich in die gespeicherte Wurfrichtung und wirft ein Item.
 3. Er wartet die eingestellte Zeit (Standard 30 Sek.) und achtet darauf, ob die Lampe angeht.
 4. Liegt das Item danach noch herum oder ist die Lampe nie angegangen, ist der Chunk **kaputt**. Der Bot geht dann für die Weg-Zeit (Standard 10 Min.) auf ein anderes GS und kommt zurück.
-5. Sonst ist der Chunk **OK**, und er wirft das nächste Item.
+5. Sonst ist der Chunk **OK**, und er hört auf. Nach dem nächsten Beitritt, Neustart oder `#cb start` testet er wieder.
 
 ## Einrichten (einmalig)
 
@@ -33,6 +33,11 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 | `#cb discord` | Testnachricht an deinen Discord-Webhook |
 
 ## Bugfixes und Änderungen
+
+### 1.3.1
+- **Nach „Chunk OK“ ist Schluss.** Der Bot wirft ein Item, und wenn der Chunk funktioniert, nimmt er keins mehr. Er testet erst wieder nach einem neuen Beitritt, Serverwechsel, Neustart oder `#cb start`. Ist der Chunk kaputt, wiederholt er den Vorgang wie bisher. Geht der Chunk zwischendurch kaputt, merkt er es erst beim nächsten Test.
+- **Der Bot nimmt nur noch ein Item aus der Kiste.** Den Rest des Stapels legt er sofort zurück.
+- **Farbcodes in der Signatur stören nicht mehr:** `&f&lChunkKontrolle` findet jetzt dasselbe wie `ChunkKontrolle`.
 
 ### 1.3.0
 - **Neu: Discord-Meldungen.** Webhook-Link im Menü eintragen. Der Bot meldet: Chunk kaputt, wieder zurück, Chunk wieder OK, Kiste leer und andere Probleme. Den Link geheim halten, denn wer ihn hat, kann in den Kanal schreiben.

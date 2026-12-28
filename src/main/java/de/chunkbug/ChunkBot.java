@@ -49,6 +49,7 @@ abstract class ChunkBot {
 
     State state = State.IDLE;
     private long stateSince, arrivedAt = -1, pauseUntil;
+    boolean done; // Test bestanden: nichts mehr werfen bis zum nächsten Beitritt oder #cb start
     private int chestTries, throwTries, awayTries, signedBefore, lyingBefore;
     private boolean lampSeenOn, lampSeenOff;
     private final Deque<String> outbox = new ArrayDeque<>();
@@ -86,6 +87,7 @@ abstract class ChunkBot {
     void reset() {
         set(State.IDLE);
         pauseUntil = 0;
+        done = false;
         chestTries = throwTries = 0;
         for (String c : commands(unlockCommands)) if (outbox.contains(c)) locked = true; // Entsperren war noch nicht fertig
         if (locked) msg("§eDas Plot ist evtl. noch gesperrt. Der Bot entsperrt es beim nächsten „Chunk OK“, oder du machst es selbst: " + unlockCommands);
@@ -97,6 +99,9 @@ abstract class ChunkBot {
         refunds.clear();
         setAwayUntil(0);
     }
+
+    /** Neu beigetreten, Server gewechselt oder neu gestartet: der Chunk kann jetzt kaputt sein, also wieder testen. */
+    void rejoined() { done = false; }
 
     /** Nach dem Laden der Einstellungen: war der Bot beim Beenden weg, macht er dort weiter. */
     void resume() {
@@ -123,7 +128,7 @@ abstract class ChunkBot {
 
         switch (state) {
             case IDLE:
-                if (!atPos || now - arrivedAt < SETTLE || now < pauseUntil || !inventoryFree()) return;
+                if (done || !atPos || now - arrivedAt < SETTLE || now < pauseUntil || !inventoryFree()) return;
                 if (signedCount() == 0) { set(State.CHEST_LOOK); return; }
                 selectSigned();
                 aim();
@@ -207,7 +212,7 @@ abstract class ChunkBot {
                 }
                 chestTries = 0;
                 if (chestOpen()) closeChest(); // erst raus, wenn das Item sicher da ist
-                msg("Signierte Items aus der Kiste genommen.");
+                msg("Ein signiertes Item aus der Kiste genommen.");
                 set(State.IDLE);
         }
     }
@@ -222,7 +227,8 @@ abstract class ChunkBot {
             set(State.IDLE);
             return;
         }
-        msg("§aChunk OK – Item eingesaugt" + (lampSeenOn ? ", Lampe ging an." : "."));
+        done = true;
+        msg("§aChunk OK – Item eingesaugt" + (lampSeenOn ? ", Lampe ging an." : ".") + " Nächster Test nach dem nächsten Beitritt oder #cb start.");
         if (locked) { outbox.addAll(commands(unlockCommands)); locked = false; saveState(); }
         if (busyAnnounced) {
             busyAnnounced = false;

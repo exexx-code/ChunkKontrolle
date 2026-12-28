@@ -51,6 +51,7 @@ public class ChunkBugAddon extends LabyModAddon {
 
     private int posX, posY, posZ, lampX, lampY, lampZ, chestX, chestY, chestZ;
     private String signature, webhook = "";
+    private net.minecraft.world.World world;
     private float aimYaw, aimPitch; // Wurfrichtung (zum Trichter)
     private boolean hasAim;
     private final ChunkBot bot = new GameBot();
@@ -104,7 +105,7 @@ public class ChunkBugAddon extends LabyModAddon {
             case "status":
                 Block lamp = mc.theWorld.getBlockState(new BlockPos(lampX, lampY, lampZ)).getBlock();
                 int slot = signedSlot(p);
-                msg(p, "Aktiv: " + (bot.enabled ? "§aja" : "§cnein") + "§f | Zustand: " + bot.state
+                msg(p, "Aktiv: " + (bot.enabled ? "§aja" : "§cnein") + "§f | Zustand: " + (bot.done ? "§aTest bestanden, fertig§f" : bot.state.toString())
                         + " | Auf Position: " + (atPos(p) ? "§aja" : "§cnein"));
                 msg(p, "Lampe: " + (lamp == Blocks.lit_redstone_lamp ? "§aAN" : lamp == Blocks.redstone_lamp ? "§cAUS" : "§ekeine Lampe/nicht geladen")
                         + "§f | Signiertes Item: " + (slot < 0 ? "§cnicht im Inventar" : "§aSlot " + (slot + 1)));
@@ -227,6 +228,7 @@ public class ChunkBugAddon extends LabyModAddon {
     public void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
+        if (mc.theWorld != world) { world = mc.theWorld; bot.rejoined(); } // neue Welt = Beitritt, Serverwechsel oder Neustart, nicht /p h
         if (mc.thePlayer != null && mc.theWorld != null) bot.tick();
     }
 
@@ -294,11 +296,18 @@ public class ChunkBugAddon extends LabyModAddon {
             int size = chest.getLowerChestInventory().getSizeInventory();
             for (int i = 0; i < size; i++) {
                 if (!isSigned(chest.getSlot(i).getStack(), mc().thePlayer)) continue;
-                mc().playerController.windowClick(chest.windowId, i, 0, 1, mc().thePlayer); // Shift-Klick: ganzer Stack ins Inventar
+                int free = chest.inventorySlots.size() - 1;
+                while (free >= size && chest.getSlot(free).getHasStack()) free--;
+                if (free < size) return true; // Inventar voll: nichts anklicken, ChunkBot meldet es
+                click(i, 0);    // Stapel auf den Mauszeiger
+                click(free, 1); // Rechtsklick: genau ein Item ablegen
+                if (mc().thePlayer.inventory.getItemStack() != null) click(i, 0); // Rest zurück, sonst fällt er beim Schließen auf den Boden
                 return true;
             }
             return false;
         }
+
+        private void click(int slot, int button) { mc().playerController.windowClick(mc().thePlayer.openContainer.windowId, slot, button, 0, mc().thePlayer); }
 
         @Override void closeChest() { mc().thePlayer.closeScreen(); }
         @Override void command(String cmd) { if (mc().thePlayer != null && !cmd.trim().isEmpty()) mc().thePlayer.sendChatMessage(cmd.trim()); }
@@ -360,7 +369,8 @@ public class ChunkBugAddon extends LabyModAddon {
             NBTTagList lore = stack.getTagCompound().getCompoundTag("display").getTagList("Lore", 8);
             for (int i = 0; i < lore.tagCount(); i++) text.append('\n').append(lore.getStringTagAt(i));
         }
-        String needle = signature.trim().isEmpty() ? p.getName() : signature.trim();
+        String needle = signature.replaceAll("(?i)[&§][0-9A-FK-OR]", "").trim(); // Farbcodes stehen nicht im sichtbaren Text
+        if (needle.isEmpty()) needle = p.getName();
         if (StatCollector.translateToFallback(stack.getUnlocalizedName() + ".name").equalsIgnoreCase(needle)) return true;
         return EnumChatFormatting.getTextWithoutFormattingCodes(text.toString()).toLowerCase().contains(needle.toLowerCase());
     }
