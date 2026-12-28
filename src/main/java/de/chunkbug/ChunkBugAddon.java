@@ -1,6 +1,7 @@
 package de.chunkbug;
 
 import net.labymod.api.LabyModAddon;
+import net.labymod.api.events.MessageReceiveEvent;
 import net.labymod.api.events.MessageSendEvent;
 import net.minecraft.util.MovingObjectPosition;
 import net.labymod.settings.elements.BooleanElement;
@@ -11,6 +12,7 @@ import net.labymod.settings.elements.SettingsElement;
 import net.labymod.settings.elements.StringElement;
 import net.labymod.utils.Material;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockChest;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.inventory.GuiChest;
@@ -53,6 +55,7 @@ public class ChunkBugAddon extends LabyModAddon {
     public void onEnable() {
         getApi().registerForgeListener(this);
         getApi().getEventManager().register((MessageSendEvent) this::onChat);
+        getApi().getEventManager().register((MessageReceiveEvent) (formatted, plain) -> { bot.onMessage(formatted, plain); return false; });
     }
 
     /** #cb-Befehle im Chat. true = Nachricht nicht an den Server schicken. */
@@ -70,6 +73,7 @@ public class ChunkBugAddon extends LabyModAddon {
             case "start":
                 setEnabled(true);
                 msg(p, "§aBot gestartet." + (atPos(p) ? "" : " §eDu stehst nicht auf der Bot-Position, er legt erst dort los."));
+                checkSetup(p);
                 break;
             case "stop": setEnabled(false); msg(p, "§cBot gestoppt."); break;
             case "pos":
@@ -106,6 +110,18 @@ public class ChunkBugAddon extends LabyModAddon {
         return true;
     }
 
+    /** Beim Start sagen, was noch falsch eingestellt ist, statt später zu scheitern. */
+    private void checkSetup(EntityPlayerSP p) {
+        if (!atPos(p)) return; // Kiste und Lampe sind nur vor Ort sicher geladen
+        if (bot.checkLamp && bot.lamp() == ChunkBot.LAMP_NONE) msg(p, "§cKeine Lampe an den Koordinaten. Schau auf die Lampe am letzten Trichter: #cb lampe");
+        BlockPos chest = new BlockPos(chestX, chestY, chestZ);
+        if (!(Minecraft.getMinecraft().theWorld.getBlockState(chest).getBlock() instanceof BlockChest)) msg(p, "§cKeine Kiste an den Koordinaten. Schau auf die Kiste: #cb kiste");
+        else if (p.getDistanceSq(chestX + 0.5, chestY + 0.5 - p.getEyeHeight(), chestZ + 0.5) > 4.5 * 4.5) msg(p, "§cKiste ist zu weit weg (max. etwa 4 Blöcke).");
+        if (bot.awayCommand.trim().isEmpty() || bot.awayCommand.contains("AnderesGS") || bot.returnCommand.trim().isEmpty() || bot.returnCommand.contains("MeinGS"))
+            msg(p, "§cTrag im Menü die Befehle für das andere GS und zurück ein.");
+        if (!hasAim) msg(p, "§eKeine Wurfrichtung gespeichert. Schau zum Trichter: #cb pos");
+    }
+
     private void setNum(String key, int v) { getConfig().addProperty(key, v); saveConfig(); }
 
     private void setEnabled(boolean v) {
@@ -129,7 +145,15 @@ public class ChunkBugAddon extends LabyModAddon {
         chestX = num(c, "chestX", 0);
         chestY = num(c, "chestY", 64);
         chestZ = num(c, "chestZ", 0);
-        bot.chestDelay = num(c, "chestDelay", 1000);
+        bot.chestOpenDelay = num(c, "chestOpenDelay", 300);
+        bot.chestTakeDelay = num(c, "chestTakeDelay", 400);
+        bot.chestCloseDelay = num(c, "chestCloseDelay", 400);
+        bot.refund = bool(c, "refund", true);
+        bot.plotOn = str(c, "plotOn", "/p chat on");
+        bot.plotOff = str(c, "plotOff", "/p chat off");
+        bot.textBusy = str(c, "textBusy", "Chunk-Kontrolle ist in Arbeit, einen Moment bitte. Bitte gerade nichts bezahlen!");
+        bot.textDone = str(c, "textDone", "Chunk-Kontrolle ist fertig, es geht weiter!");
+        bot.textRefund = str(c, "textRefund", "Chunk-Kontrolle ist in Arbeit, du bekommst dein Geld zurück. Versuch es bitte gleich nochmal!");
         bot.waitSeconds = num(c, "waitSeconds", 30);
         bot.awayMinutes = num(c, "awayMinutes", 10);
         signature = str(c, "signature", "");
@@ -165,11 +189,21 @@ public class ChunkBugAddon extends LabyModAddon {
         s.add(new StringElement("Signatur-Text (leer = Bot-Name)", this, icon(Material.NAME_TAG), "signature", signature).addCallback(v -> signature = v));
         s.add(number("Wartezeit (Sek.)", Material.WATCH, "waitSeconds", bot.waitSeconds, v -> bot.waitSeconds = v).setRange(5, 600));
         s.add(number("Weg-Zeit (Min.)", Material.WATCH, "awayMinutes", bot.awayMinutes, v -> bot.awayMinutes = v).setRange(1, 120));
-        s.add(number("Kisten-Delay (ms)", Material.WATCH, "chestDelay", bot.chestDelay, v -> bot.chestDelay = v).setRange(100, 10_000));
+        s.add(number("Kiste öffnen nach (ms)", Material.WATCH, "chestOpenDelay", bot.chestOpenDelay, v -> bot.chestOpenDelay = v).setRange(100, 10_000));
+        s.add(number("Item nehmen nach (ms)", Material.WATCH, "chestTakeDelay", bot.chestTakeDelay, v -> bot.chestTakeDelay = v).setRange(100, 10_000));
+        s.add(number("Kiste schließen nach (ms)", Material.WATCH, "chestCloseDelay", bot.chestCloseDelay, v -> bot.chestCloseDelay = v).setRange(100, 10_000));
 
         s.add(new HeaderElement("Befehle"));
         s.add(new StringElement("Befehl: anderes GS", this, icon(Material.ENDER_PEARL), "awayCommand", bot.awayCommand).addCallback(v -> bot.awayCommand = v));
         s.add(new StringElement("Befehl: zurück", this, icon(Material.ENDER_PEARL), "returnCommand", bot.returnCommand).addCallback(v -> bot.returnCommand = v));
+
+        s.add(new HeaderElement("Spieler informieren (Text leer = aus)"));
+        s.add(text("Plot-Chat an", "plotOn", bot.plotOn, v -> bot.plotOn = v));
+        s.add(text("Plot-Chat aus", "plotOff", bot.plotOff, v -> bot.plotOff = v));
+        s.add(text("Text: Kontrolle läuft", "textBusy", bot.textBusy, v -> bot.textBusy = v));
+        s.add(text("Text: fertig", "textDone", bot.textDone, v -> bot.textDone = v));
+        s.add(new BooleanElement("Zahlungen zurückgeben, wenn der Bot weg ist", this, icon(Material.GOLD_INGOT), "refund", bot.refund).addCallback(v -> bot.refund = v));
+        s.add(text("Text: Rückzahlung (/msg)", "textRefund", bot.textRefund, v -> bot.textRefund = v));
     }
 
     @SubscribeEvent
@@ -250,8 +284,8 @@ public class ChunkBugAddon extends LabyModAddon {
         }
 
         @Override void closeChest() { mc().thePlayer.closeScreen(); }
-        @Override void command(String cmd) { if (!cmd.trim().isEmpty()) mc().thePlayer.sendChatMessage(cmd.trim()); }
-        @Override void msg(String text) { ChunkBugAddon.msg(mc().thePlayer, text); }
+        @Override void command(String cmd) { if (mc().thePlayer != null && !cmd.trim().isEmpty()) mc().thePlayer.sendChatMessage(cmd.trim()); }
+        @Override void msg(String text) { if (mc().thePlayer != null) ChunkBugAddon.msg(mc().thePlayer, text); }
         @Override void saveAwayUntil() { getConfig().addProperty("awayUntil", awayUntil); saveConfig(); }
     }
 
@@ -290,6 +324,10 @@ public class ChunkBugAddon extends LabyModAddon {
 
     private NumberElement coord(String name, String key, int value, IntConsumer set) {
         return number(name, Material.COMPASS, key, value, set).setRange(-30_000_000, 30_000_000);
+    }
+
+    private StringElement text(String name, String key, String value, net.labymod.utils.Consumer<String> set) {
+        return new StringElement(name, this, icon(Material.PAPER), key, value).maxLength(100).addCallback(set);
     }
 
     private static ControlElement.IconData icon(Material m) { return new ControlElement.IconData(m); }

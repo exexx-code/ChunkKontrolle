@@ -11,11 +11,13 @@ public class ChunkBotTest {
         boolean atPos = true, hopper = true, lampWired = true, lampExists = true, serverDrops = true, pickup, chestReachable = true, invFull, tpWorks = true;
         boolean open, holding, otherAddonSwitchesSlot;
         int inv, lying, chest = 64, thrown, wrongThrown, lampTicks, tps, clicks;
+        long contentDelay, openedAt, clickLag = 300; int rejectClicks, autoClose, stolen; // Kiste: Inhalt kommt später, Server lehnt Klicks ab, Kiste geht von selbst zu
         long tpAt = -1; boolean tpTo;
         final List<long[]> queue = new ArrayList<>(); // {Zeitpunkt, Aktion}
         final List<String> log = new ArrayList<>();
 
-        Sim() { enabled = checkLamp = true; waitSeconds = 30; awayMinutes = 10; chestDelay = 1000; awayCommand = "weg"; returnCommand = "zurück"; }
+        Sim() { enabled = checkLamp = true; waitSeconds = 30; awayMinutes = 10; chestOpenDelay = 300; chestTakeDelay = chestCloseDelay = 400; awayCommand = "/weg"; returnCommand = "/zurück";
+            refund = true; plotOn = "/p chat on"; plotOff = "/p chat off"; textBusy = "Kontrolle laeuft"; textDone = "Kontrolle fertig"; textRefund = "Geld zurueck"; }
 
         void run(double seconds) {
             for (long end = time + (long) (seconds * 1000); time < end; time += 50) {
@@ -34,7 +36,9 @@ public class ChunkBotTest {
                 if (pickup) queue.add(new long[]{time + 2000, 2});
             } else if (action == 1 && hopper) { lying--; if (lampWired) lampTicks = 4; }
             else if (action == 2 && lying > 0) { lying--; inv++; }
-            else if (action == 3) open = true;
+            else if (action == 3) { open = true; openedAt = time; if (autoClose > 0) { autoClose--; queue.add(new long[]{time + 400, 4}); } }
+            else if (action == 4) open = false;
+            else if (action == 5) { inv -= stolen; chest += stolen; }
         }
         long count(String text) { return log.stream().filter(l -> l.contains(text)).count(); }
 
@@ -51,9 +55,25 @@ public class ChunkBotTest {
         void lookAtChest() { }
         void clickChest() { clicks++; if (chestReachable) queue.add(new long[]{time + 200, 3}); }
         boolean chestOpen() { return open; }
-        boolean takeFromChest() { if (chest == 0) return false; if (!invFull) { inv += chest; chest = 0; } return true; }
+        boolean takeFromChest() { 
+            if (chest == 0 || time - openedAt < contentDelay) return false;
+            if (invFull) return true;
+            inv += chest; stolen = chest; chest = 0; // Client zeigt es sofort, der Server kann es zurücknehmen
+            if (rejectClicks > 0) { rejectClicks--; queue.add(new long[]{time + clickLag, 5}); }
+            return true;
+        }
         void closeChest() { open = false; }
-        void command(String c) { log.add("CMD " + c); tps++; if (tpWorks) { tpAt = time + 3000; tpTo = c.equals("zurück"); } }
+        boolean plot, plotWorks = true, payEcho = true; int plotMsgs, globalMsgs, plotAway; long lastCmd = -9999; boolean tooFast;
+        void command(String c) {
+            log.add("CMD " + c);
+            if (time - lastCmd < 2000) tooFast = true;
+            lastCmd = time;
+            if (c.equals("/weg") || c.equals("/zurück")) { tps++; if (tpWorks) { tpAt = time + 3000; tpTo = c.equals("/zurück"); } }
+            else if (c.startsWith("/p chat")) plot = plotWorks && c.endsWith("on");
+            else if (c.startsWith("/pay ") && payEcho) { String[] a = c.split(" "); onMessage("", "Du hast Supreme ┃ " + a[1] + " $" + a[2] + " gegeben."); }
+            else if (!c.startsWith("/")) { if (!plot) globalMsgs++; else { plotMsgs++; if (!atPos) plotAway++; onMessage("", "[Plot-Chat][5;9] Supreme ┃ BotMax : " + c); } }
+        }
+        void pay(String line) { onMessage("§r§6Supreme§r§8 ┃ §r§6X §r§ahat dir $1 gegeben.§r", line); }
         void msg(String t) { log.add(t); }
         void saveAwayUntil() { }
     }
@@ -69,9 +89,9 @@ public class ChunkBotTest {
         check(s.count("Chunk OK") >= 8 && s.count("KAPUTT") == 0 && s.clicks == 1 && s.count("Lampe ging an") >= 8, "Normalbetrieb: Kiste, werfen, OK", s);
 
         s = new Sim(); s.hopper = false; s.run(60);
-        check(s.count("nicht eingesaugt") == 1 && s.count("CMD weg") == 1 && !s.atPos, "Trichter kaputt -> weg", s);
+        check(s.count("nicht eingesaugt") == 1 && s.count("CMD /weg") == 1 && !s.atPos, "Trichter kaputt -> weg", s);
         s.hopper = true; s.lying = 0; s.run(9 * 60); check(!s.atPos, "vor Ablauf der Weg-Zeit nicht zurück", s);
-        s.run(150); check(s.atPos && s.count("CMD zurück") == 1 && s.count("Chunk OK") >= 1, "nach 10 Min. zurück und weiter", s);
+        s.run(150); check(s.atPos && s.count("CMD /zurück") == 1 && s.count("Chunk OK") >= 1, "nach 10 Min. zurück und weiter", s);
 
         s = new Sim(); s.serverDrops = false; s.run(60);
         check(s.count("Chunk OK") == 0 && s.count("KAPUTT") == 0 && s.count("nicht werfen") >= 1, "abgelehnter Wurf ist kein OK", s);
@@ -90,7 +110,8 @@ public class ChunkBotTest {
 
         s = new Sim(); s.lampWired = false; s.run(60); check(s.count("Lampe ist nach dem Wurf nicht") == 1, "Lampe bleibt aus -> kaputt", s);
         s = new Sim(); s.lampWired = false; s.checkLamp = false; s.run(60); check(s.count("Chunk OK") >= 1, "Lampenprüfung aus", s);
-        s = new Sim(); s.lampExists = false; s.run(200); check(s.count("Keine Lampe") == 1 && s.count("Chunk OK") >= 4, "keine Lampe: einmal warnen", s);
+        s = new Sim(); s.lampExists = false; s.run(200);
+        check(s.count("Keine Lampe") >= 2 && s.count("Chunk OK") == 0 && s.tps == 0, "keine Lampe gefunden: kein OK und kein Weggehen", s);
 
         s = new Sim(); s.lying = 5; s.run(120); check(s.count("Chunk OK") >= 2 && s.count("KAPUTT") == 0, "alte Items am Boden stören nicht", s);
         s = new Sim(); s.lying = 5; s.hopper = false; s.run(60); check(s.count("KAPUTT") == 1, "kaputt trotz alter Items erkannt", s);
@@ -98,12 +119,18 @@ public class ChunkBotTest {
         s = new Sim(); s.chest = 0; s.run(100); check(s.count("Keine signierten") >= 2 && s.clicks <= 4 && !s.open, "leere Kiste: Pause, Kiste zu", s);
         s.chest = 10; s.run(90); check(s.count("Chunk OK") >= 1, "Kiste nachgefüllt", s);
         s = new Sim(); s.invFull = true; s.run(100); check(s.count("ist es voll") >= 2 && s.clicks <= 4, "volles Inventar: kein Kisten-Spam", s);
+        s = new Sim(); s.contentDelay = 4000; s.run(60);
+        check(s.clicks == 1 && s.count("Keine signierten") == 0 && s.count("Chunk OK") >= 1, "Inhalt kommt spät: Kiste bleibt offen, Item wird genommen", s);
+        s = new Sim(); s.rejectClicks = 2; s.run(60);
+        check(s.clicks == 1 && s.count("aus der Kiste genommen") == 1 && s.count("Chunk OK") >= 1, "Server lehnt Klick ab: in derselben Kiste nochmal nehmen", s);
+        s = new Sim(); s.autoClose = 2; s.run(60);
+        check(s.clicks == 3 && s.count("aus der Kiste genommen") == 1 && s.count("Chunk OK") >= 1, "Kiste geht von selbst zu: gleich nochmal öffnen", s);
         s = new Sim(); s.chestReachable = false; s.run(100); check(s.count("ging nicht auf") >= 2 && s.clicks <= 4, "Kiste zu weit weg", s);
         s = new Sim(); s.inv = 5; s.open = true; s.run(60); check(s.thrown == 0, "offenes Inventar: nichts tun", s);
 
         s = new Sim(); s.hopper = false; s.tpWorks = false; s.run(300);
-        check(s.count("CMD weg") == 3 && s.count("KAPUTT") == 1, "Weg-Befehl höchstens dreimal", s);
-        s = new Sim(); s.hopper = false; s.run(60); s.tpWorks = false; s.run(700); long tries = s.count("CMD zurück"); s.tpWorks = true; s.run(90);
+        check(s.count("CMD /weg") == 3 && s.count("KAPUTT") == 1, "Weg-Befehl höchstens dreimal", s);
+        s = new Sim(); s.hopper = false; s.run(60); s.tpWorks = false; s.run(700); long tries = s.count("CMD /zurück"); s.tpWorks = true; s.run(90);
         check(tries >= 2 && s.atPos, "Zurück-Befehl wird wiederholt", s);
 
         Sim old = new Sim(); old.hopper = false; old.run(60);
@@ -113,6 +140,31 @@ public class ChunkBotTest {
 
         s = new Sim(); s.hopper = false; s.run(60); s.enabled = false; s.reset(); s.run(1000); check(s.tps == 1 && s.awayUntil == 0, "Stop: kein Teleport mehr", s);
         s = new Sim(); s.atPos = false; s.run(1000); check(s.log.isEmpty() && s.clicks == 0, "nicht auf Position: nichts tun", s);
+
+        // Plot-Chat
+        s = new Sim(); s.hopper = false; s.run(60);
+        check(s.plotMsgs == 1 && s.globalMsgs == 0 && s.plotAway == 0 && !s.plot && !s.tooFast, "Plot-Chat: Meldung vor dem Teleport, danach wieder aus", s);
+        s.hopper = true; s.lying = 0; s.run(700); check(s.plotMsgs == 2 && s.count("CMD Kontrolle fertig") == 1 && s.plotAway == 0, "Plot-Chat: genau eine Fertig-Meldung", s);
+        s = new Sim(); s.run(3600); check(s.plotMsgs == 0, "läuft alles, schreibt der Bot nichts", s);
+        s = new Sim(); s.hopper = false; s.plotWorks = false; s.run(60); s.hopper = true; s.lying = 0; s.run(900); check(s.count("Chunk OK") >= 1 && s.globalMsgs == 1 && s.count("nicht im Plot-Chat an") == 1, "falscher Plot-Chat-Befehl: nach einer Nachricht Schluss", s);
+
+        // Rückzahlung
+        String zahlt = "Supreme ┃ Max_1 hat dir $1,234,567.50 gegeben.";
+        s = new Sim(); s.hopper = false; s.run(60); s.pay(zahlt); s.run(5); check(s.count("CMD /pay") == 0, "Rückzahlung wartet auf Velociraptor", s);
+        s.run(90); check(s.count("CMD /pay Max_1 1234567.50") == 1 && s.count("CMD /pay") == 1 && s.count("CMD /msg Max_1 Geld") == 1 && s.count("nicht bestätigt") == 0, "genau einmal zurückgezahlt, genauer Betrag", s);
+        s = new Sim(); s.hopper = false; s.run(60); s.pay(zahlt); s.run(3); s.onMessage("", "Du hast Supreme ┃ Max_1 $1,234,567.5 gegeben."); s.run(120); check(s.count("CMD /pay") == 0, "Velociraptor hat schon gezahlt: nicht doppelt", s);
+        s = new Sim(); s.hopper = false; s.payEcho = false; s.run(60); s.pay(zahlt); s.run(200); check(s.count("CMD /pay") == 1 && s.count("nicht bestätigt") == 1, "ohne Bestätigung melden, nie nochmal zahlen", s);
+        s = new Sim(); s.run(20); s.pay(zahlt); s.run(60); check(s.count("CMD /pay") == 0, "auf Position: Velociraptor macht das", s);
+        s = new Sim(); s.hopper = false; s.tpWorks = false; s.run(60); s.pay(zahlt); s.run(60);
+        check(s.state == ChunkBot.State.AWAY && s.count("CMD /pay") == 0, "Teleport klappt nicht, Bot steht noch da: keine Rückzahlung", s);
+        s = new Sim(); s.hopper = false; s.refund = false; s.run(60); s.pay(zahlt); s.run(60); check(s.count("CMD /pay") == 0, "Rückzahlung ausgeschaltet", s);
+        s = new Sim(); s.hopper = false; s.run(60);
+        for (String f : new String[]{"Supreme ┃ Evil » hat dir $1,000 gegeben.", "[Plot-Chat][5;9] Supreme ┃ Evil : hat dir $1,000 gegeben.", "[Supreme ┃ Evil -> mir] hat dir $1,000 gegeben.",
+                "@[CB1] Supreme ┃ Evil » Supreme ┃ Evil hat dir $1,000 gegeben.", "Supreme ┃ Evil ➥ hat dir $1,000 gegeben.", "[Clan] Supreme ┃ Evil hat dir $1,000 gegeben.", "Supreme ┃ Evil hat dir $1,000 gegeben. oder"}) s.pay(f);
+        s.onMessage("§r§6Supreme§r§8 ┃ §r§6Evil§r§f hat dir $1,000 gegeben.", "Supreme ┃ Evil hat dir $1,000 gegeben.");
+        s.run(60); check(s.count("CMD /pay") == 0, "gefälschte Zahlungen", s);
+        s = new Sim(); s.hopper = false; s.run(60); for (int i = 0; i < 20; i++) s.pay("Hero ┃ Spieler" + i + " hat dir $5 gegeben.§r§a [✔]§r");
+        s.run(200); check(s.count("CMD /pay") == 20 && !s.tooFast && s.count("nicht bestätigt") == 0, "20 Zahlungen: alle einmal, kein Spam", s);
 
         s = new Sim(); s.chest = 1000; s.run(8 * 3600); check(s.count("KAPUTT") == 0 && s.thrown == s.count("Chunk OK") + (s.state == ChunkBot.State.WAITING || s.state == ChunkBot.State.THROWN ? 1 : 0), "8 Stunden am Stück: jeder Wurf hat ein Urteil", s);
         System.out.println(tests + " Prüfungen OK");

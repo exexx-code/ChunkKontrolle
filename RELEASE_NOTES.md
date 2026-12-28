@@ -34,6 +34,7 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 ## Bugfixes und Änderungen
 
 ### 1.2.0
+- **Fix: Bot hat die Kiste geöffnet, aber nichts genommen.** Er hat nur einmal hineingeschaut und ist dann gegangen. Jetzt bleibt die Kiste offen, bis das Item da ist (bis zu 5 Sek.). Er geht erst raus, wenn es sicher im Inventar liegt. Lehnt der Server den Klick ab oder geht die Kiste von selbst zu, versucht er es bis zu dreimal.
 - **Fix: „Chunk OK“, obwohl gar nichts geworfen wurde.** Der Bot prüft jetzt, ob der Server den Wurf angenommen hat. Wenn nicht, versucht er es noch zweimal und macht dann 30 Sek. Pause.
 - **Fix: „Chunk OK“, obwohl der Bot das Item selbst wieder aufgehoben hat.** Das zählt jetzt als nicht eingesaugt.
 - **Fix: Falsches Item geworfen.** Direkt vor dem Wurf prüft der Bot, ob er wirklich ein signiertes Item in der Hand hält.
@@ -43,7 +44,11 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 - **Fix: Weg-Befehl ging ins Leere.** Steht der Bot nach 20 Sek. noch auf seiner Position, schickt er den Befehl erneut (höchstens dreimal).
 - **Fix: Menü zeigte nach `#cb`-Befehlen alte Zahlen.** Die Werte stehen jetzt sofort im Menü.
 - Nach der Rückkehr wartet der Bot 3 Sek., bis alles geladen ist. Bei offenem Inventar (Kiste, Handel) macht er nichts.
-- Findet er keine Lampe an den Koordinaten, sagt er das einmal, statt sie still zu überspringen.
+- **Neu: drei Kisten-Zeiten im Menü** statt einem Kisten-Delay: öffnen (300 ms), Item nehmen (400 ms), schließen (400 ms).
+- **Fix: „Chunk OK“ ohne Lampe.** Bei mehreren Trichtern hintereinander entscheidet die Lampe am letzten. Findet der Bot sie nicht, gibt er kein Urteil mehr ab und sagt Bescheid.
+- **Neu: Start-Check.** `#cb start` meldet sofort, wenn Lampe, Kiste, Abstand, Wurfrichtung oder GS-Befehle nicht stimmen.
+- **Neu: Meldung im Plot-Chat**, wenn der Chunk kaputt ist und wenn es weitergeht. Kommt sie nicht im Plot-Chat an, schreibt der Bot nichts mehr. Befehle und Texte stehen im Menü.
+- **Neu: Rückzahlung.** Zahlt jemand, während der Bot weg ist, bekommt er denselben Betrag zurück und eine private Nachricht. Der Bot wartet vorher 8 Sek., ob ein anderes Addon schon zurückzahlt, und zahlt nie zweimal. Bei Spielern mit Zeichen hinter dem Namen oder Nicknamen (`~`) gibt es nur einen Hinweis im eigenen Chat. Im Menü abschaltbar.
 
 ### 1.0.4
 - **Fix: Bot hat in die falsche Richtung geworfen.** Der Server wirft ein Item immer in die Richtung, in die der Spieler schaut. Nach dem Griff in die Kiste hat der Bot aber zur Kiste geschaut, und nach dem Teleport zurück in die Richtung, die der GS-Home vorgibt. Das Item landete dadurch oft nicht im Trichter, und der Chunk wurde fälschlich als kaputt gemeldet. Jetzt speichert `#cb pos` die Wurfrichtung, und der Bot dreht sich vor jedem Wurf wieder genau dorthin.
@@ -69,6 +74,6 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 
 ## Bekannte Grenzen
 - Die Kiste darf höchstens etwa 4 Blöcke von der Bot-Position entfernt sein.
-- Die Lampe muss beim Bot geladen sein. Steht an den Koordinaten keine Lampe, wird die Lampenprüfung übersprungen.
+- Die Lampe muss beim Bot geladen sein. Steht an den Koordinaten keine Lampe, gibt es kein Urteil (oder „Lampe prüfen“ im Menü ausschalten).
 - Ein Anti-Cheat auf dem Server könnte auf das schnelle Drehen und Klicken reagieren.
 - Ob Bots auf deinem Server erlaubt sind, prüfst du bitte selbst.
