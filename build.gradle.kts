@@ -5,7 +5,7 @@ plugins {
     id("dev.architectury.architectury-pack200") version "0.1.3"
 }
 
-version = "1.2.0"
+version = "1.2.1"
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(8))
 
 loom {

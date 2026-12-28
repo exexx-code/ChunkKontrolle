@@ -1,10 +1,10 @@
-# ChunkBug Checker 1.2.0
+# ChunkBug Checker 1.2.1
 
 LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbug-Chunk noch funktioniert.
 
 ## Installation
 
-1. `ChunkBugAddon-1.2.0.jar` unten unter **Assets** herunterladen.
+1. `ChunkBugAddon-1.2.1.jar` unten unter **Assets** herunterladen.
 2. In den Ordner `%appdata%\.minecraft\LabyMod\addons-1.8` kopieren (Ordner anlegen, falls er fehlt).
 3. **Alte Versionen (1.0 bis 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
 4. LabyMod 1.8.9 starten → Einstellungen → Addons → **ChunkBug Checker**.
@@ -32,6 +32,9 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 | `#cb lampe` / `#cb kiste` | Koordinaten = Block, auf den du schaust |
 
 ## Bugfixes und Änderungen
+
+### 1.2.1
+- **Neu: Item-Name auf Deutsch und Englisch.** Statt einer Signatur geht auch der Item-Name, z. B. `Black Stained Glass`. Der englische Name passt in jeder Spielsprache, der deutsche bei deutschem Minecraft. Achtung: Mit einem Item-Namen nimmt der Bot jedes Item dieser Sorte, auch unsignierte.
 
 ### 1.2.0
 - **Fix: Bot hat die Kiste geöffnet, aber nichts genommen.** Er hat nur einmal hineingeschaut und ist dann gegangen. Jetzt bleibt die Kiste offen, bis das Item da ist (bis zu 5 Sek.). Er geht erst raus, wenn es sicher im Inventar liegt. Lehnt der Server den Klick ab oder geht die Kiste von selbst zu, versucht er es bis zu dreimal.

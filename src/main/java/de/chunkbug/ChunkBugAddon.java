@@ -27,6 +27,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.StatCollector;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
@@ -186,7 +187,7 @@ public class ChunkBugAddon extends LabyModAddon {
         s.add(coord("Kiste Z", "chestZ", chestZ, v -> chestZ = v));
 
         s.add(new HeaderElement("Item & Zeiten"));
-        s.add(new StringElement("Signatur-Text (leer = Bot-Name)", this, icon(Material.NAME_TAG), "signature", signature).addCallback(v -> signature = v));
+        s.add(new StringElement("Signatur oder Item-Name (leer = Bot-Name)", this, icon(Material.NAME_TAG), "signature", signature).addCallback(v -> signature = v));
         s.add(number("Wartezeit (Sek.)", Material.WATCH, "waitSeconds", bot.waitSeconds, v -> bot.waitSeconds = v).setRange(5, 600));
         s.add(number("Weg-Zeit (Min.)", Material.WATCH, "awayMinutes", bot.awayMinutes, v -> bot.awayMinutes = v).setRange(1, 120));
         s.add(number("Kiste öffnen nach (ms)", Material.WATCH, "chestOpenDelay", bot.chestOpenDelay, v -> bot.chestOpenDelay = v).setRange(100, 10_000));
@@ -303,7 +304,7 @@ public class ChunkBugAddon extends LabyModAddon {
         p.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
     }
 
-    /** Signiert = Name oder Lore enthält den Signatur-Text (leer = Name des Bots). */
+    /** Passt = Name oder Lore enthält den Signatur-Text (leer = Name des Bots), oder er ist der englische Item-Name, egal in welcher Spielsprache. */
     private boolean isSigned(ItemStack stack, EntityPlayerSP p) {
         if (stack == null) return false;
         StringBuilder text = new StringBuilder(stack.getDisplayName());
@@ -312,6 +313,7 @@ public class ChunkBugAddon extends LabyModAddon {
             for (int i = 0; i < lore.tagCount(); i++) text.append('\n').append(lore.getStringTagAt(i));
         }
         String needle = signature.trim().isEmpty() ? p.getName() : signature.trim();
+        if (StatCollector.translateToFallback(stack.getUnlocalizedName() + ".name").equalsIgnoreCase(needle)) return true;
         return EnumChatFormatting.getTextWithoutFormattingCodes(text.toString()).toLowerCase().contains(needle.toLowerCase());
     }
 
