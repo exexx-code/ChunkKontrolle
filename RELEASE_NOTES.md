@@ -1,12 +1,12 @@
-# ChunkBug Checker 1.0.4
+# ChunkBug Checker 1.2.0
 
 LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbug-Chunk noch funktioniert.
 
 ## Installation
 
-1. `ChunkBugAddon-1.0.4.jar` unten unter **Assets** herunterladen.
+1. `ChunkBugAddon-1.2.0.jar` unten unter **Assets** herunterladen.
 2. In den Ordner `%appdata%\.minecraft\LabyMod\addons-1.8` kopieren (Ordner anlegen, falls er fehlt).
-3. **Alte Versionen (1.0 bis 1.0.3 und 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
+3. **Alte Versionen (1.0 bis 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
 4. LabyMod 1.8.9 starten → Einstellungen → Addons → **ChunkBug Checker**.
 
 ## So funktioniert der Bot
@@ -31,9 +31,19 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 | `#cb pos` | Bot-Position + Wurfrichtung = wo du stehst und hinschaust |
 | `#cb lampe` / `#cb kiste` | Koordinaten = Block, auf den du schaust |
 
-Hinweis: Werte aus den `#cb`-Befehlen zeigt das Menü erst nach einem Neustart von Minecraft an. Gespeichert und benutzt werden sie aber sofort. Bis zum Neustart solltest du das jeweilige Feld im Menü nicht anfassen.
-
 ## Bugfixes und Änderungen
+
+### 1.2.0
+- **Fix: „Chunk OK“, obwohl gar nichts geworfen wurde.** Der Bot prüft jetzt, ob der Server den Wurf angenommen hat. Wenn nicht, versucht er es noch zweimal und macht dann 30 Sek. Pause.
+- **Fix: „Chunk OK“, obwohl der Bot das Item selbst wieder aufgehoben hat.** Das zählt jetzt als nicht eingesaugt.
+- **Fix: Falsches Item geworfen.** Direkt vor dem Wurf prüft der Bot, ob er wirklich ein signiertes Item in der Hand hält.
+- **Fix: Urteil trotz Teleport.** Wird der Bot während des Tests wegbewegt, bricht er ab, statt den Chunk zu bewerten.
+- **Fix: Alte Items am Boden haben einen Fehlalarm ausgelöst.** Es zählt nur noch, ob nach dem Wurf mehr daliegen als davor.
+- **Fix: Bot kam nach einem Minecraft-Neustart nicht zurück.** Die Weg-Zeit wird gespeichert.
+- **Fix: Weg-Befehl ging ins Leere.** Steht der Bot nach 20 Sek. noch auf seiner Position, schickt er den Befehl erneut (höchstens dreimal).
+- **Fix: Menü zeigte nach `#cb`-Befehlen alte Zahlen.** Die Werte stehen jetzt sofort im Menü.
+- Nach der Rückkehr wartet der Bot 3 Sek., bis alles geladen ist. Bei offenem Inventar (Kiste, Handel) macht er nichts.
+- Findet er keine Lampe an den Koordinaten, sagt er das einmal, statt sie still zu überspringen.
 
 ### 1.0.4
 - **Fix: Bot hat in die falsche Richtung geworfen.** Der Server wirft ein Item immer in die Richtung, in die der Spieler schaut. Nach dem Griff in die Kiste hat der Bot aber zur Kiste geschaut, und nach dem Teleport zurück in die Richtung, die der GS-Home vorgibt. Das Item landete dadurch oft nicht im Trichter, und der Chunk wurde fälschlich als kaputt gemeldet. Jetzt speichert `#cb pos` die Wurfrichtung, und der Bot dreht sich vor jedem Wurf wieder genau dorthin.

@@ -5,7 +5,7 @@ plugins {
     id("dev.architectury.architectury-pack200") version "0.1.3"
 }
 
-version = "1.0.4"
+version = "1.2.0"
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(8))
 
 loom {
@@ -22,6 +22,14 @@ dependencies {
 }
 
 tasks.withType<JavaCompile> { options.encoding = "UTF-8" }
+
+// Ablauf-Test in simulierter Welt, läuft bei jedem gradle build mit
+val botTest by tasks.registering(JavaExec::class) {
+    classpath = sourceSets.test.get().output + sourceSets.main.get().output
+    mainClass.set("de.chunkbug.ChunkBotTest")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+}
+tasks.check { dependsOn(botTest) }
 
 tasks.remapJar {
     archiveBaseName.set("ChunkBugAddon")

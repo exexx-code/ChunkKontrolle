@@ -41,20 +41,13 @@ import java.util.function.IntConsumer;
  */
 public class ChunkBugAddon extends LabyModAddon {
 
-    private enum State { IDLE, SELECTED, WAITING, AWAY, RETURNING, CHEST_LOOK, CHEST_OPEN, CHEST_TAKE, CHEST_CLOSE }
-
     private static final double SEARCH_RADIUS = 8; // Blöcke um die Bot-Position, in denen nach dem geworfenen Item gesucht wird
 
-    private boolean enabled, checkLamp;
-    private int posX, posY, posZ, lampX, lampY, lampZ, chestX, chestY, chestZ, waitSeconds, awayMinutes;
-    private String signature, awayCommand, returnCommand;
-
-    private State state = State.IDLE;
-    private long stateSince, lastWarn;
-    private boolean lampSeenOn;
-    private int chestDelay;
+    private int posX, posY, posZ, lampX, lampY, lampZ, chestX, chestY, chestZ;
+    private String signature;
     private float aimYaw, aimPitch; // Wurfrichtung (zum Trichter)
     private boolean hasAim;
+    private final ChunkBot bot = new GameBot();
 
     @Override
     public void onEnable() {
@@ -64,21 +57,25 @@ public class ChunkBugAddon extends LabyModAddon {
 
     /** #cb-Befehle im Chat. true = Nachricht nicht an den Server schicken. */
     private boolean onChat(String message) {
-        if (!message.toLowerCase().startsWith("#cb")) return false;
+        String lower = message.trim().toLowerCase();
+        if (!lower.equals("#cb") && !lower.startsWith("#cb ")) return false;
         Minecraft mc = Minecraft.getMinecraft();
         EntityPlayerSP p = mc.thePlayer;
         if (p == null) return true;
-        String cmd = message.length() > 3 ? message.substring(3).trim().toLowerCase() : "";
+        String cmd = lower.substring(3).trim();
         BlockPos look = mc.objectMouseOver != null && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
                 ? mc.objectMouseOver.getBlockPos() : null;
 
         switch (cmd) {
-            case "start": setBool("enabled", enabled = true); set(State.IDLE); msg(p, "§aBot gestartet."); break;
-            case "stop": setBool("enabled", enabled = false); set(State.IDLE); msg(p, "§cBot gestoppt."); break;
+            case "start":
+                setEnabled(true);
+                msg(p, "§aBot gestartet." + (atPos(p) ? "" : " §eDu stehst nicht auf der Bot-Position, er legt erst dort los."));
+                break;
+            case "stop": setEnabled(false); msg(p, "§cBot gestoppt."); break;
             case "pos":
                 BlockPos me = new BlockPos(p);
                 setNum("posX", posX = me.getX()); setNum("posY", posY = me.getY()); setNum("posZ", posZ = me.getZ());
-                aimYaw = p.rotationYaw; aimPitch = p.rotationPitch; hasAim = true;
+                rememberAim(p);
                 getConfig().addProperty("yaw", aimYaw); getConfig().addProperty("pitch", aimPitch); saveConfig();
                 msg(p, "Bot-Position = " + posX + " " + posY + " " + posZ + " + Wurfrichtung gespeichert (dahin, wo du schaust).");
                 break;
@@ -95,25 +92,34 @@ public class ChunkBugAddon extends LabyModAddon {
             case "status":
                 Block lamp = mc.theWorld.getBlockState(new BlockPos(lampX, lampY, lampZ)).getBlock();
                 int slot = signedSlot(p);
-                msg(p, "Aktiv: " + (enabled ? "§aja" : "§cnein") + "§f | Zustand: " + state
-                        + " | Auf Position: " + (p.getDistanceSq(posX + 0.5, posY, posZ + 0.5) < 4 ? "§aja" : "§cnein"));
+                msg(p, "Aktiv: " + (bot.enabled ? "§aja" : "§cnein") + "§f | Zustand: " + bot.state
+                        + " | Auf Position: " + (atPos(p) ? "§aja" : "§cnein"));
                 msg(p, "Lampe: " + (lamp == Blocks.lit_redstone_lamp ? "§aAN" : lamp == Blocks.redstone_lamp ? "§cAUS" : "§ekeine Lampe/nicht geladen")
                         + "§f | Signiertes Item: " + (slot < 0 ? "§cnicht im Inventar" : "§aSlot " + (slot + 1)));
                 break;
             default:
                 msg(p, "#cb start | stop | status | pos (Standpunkt + Wurfrichtung) | lampe / kiste (Block, auf den du schaust)");
         }
+        // Menü neu füllen, sonst zeigt es die alten Zahlen und überschreibt damit die neuen
+        getSubSettings().clear();
+        fillSettings(getSubSettings());
         return true;
     }
 
     private void setNum(String key, int v) { getConfig().addProperty(key, v); saveConfig(); }
-    private void setBool(String key, boolean v) { getConfig().addProperty(key, v); saveConfig(); }
+
+    private void setEnabled(boolean v) {
+        bot.enabled = v;
+        bot.reset();
+        getConfig().addProperty("enabled", v);
+        saveConfig();
+    }
 
     @Override
     public void loadConfig() {
         JsonObject c = getConfig();
-        enabled = bool(c, "enabled", false);
-        checkLamp = bool(c, "checkLamp", true);
+        bot.enabled = bool(c, "enabled", false);
+        bot.checkLamp = bool(c, "checkLamp", true);
         posX = num(c, "posX", 0);
         posY = num(c, "posY", 64);
         posZ = num(c, "posZ", 0);
@@ -123,19 +129,21 @@ public class ChunkBugAddon extends LabyModAddon {
         chestX = num(c, "chestX", 0);
         chestY = num(c, "chestY", 64);
         chestZ = num(c, "chestZ", 0);
-        chestDelay = num(c, "chestDelay", 1000);
-        waitSeconds = num(c, "waitSeconds", 30);
-        awayMinutes = num(c, "awayMinutes", 10);
+        bot.chestDelay = num(c, "chestDelay", 1000);
+        bot.waitSeconds = num(c, "waitSeconds", 30);
+        bot.awayMinutes = num(c, "awayMinutes", 10);
         signature = str(c, "signature", "");
-        awayCommand = str(c, "awayCommand", "/p h AnderesGS");
-        returnCommand = str(c, "returnCommand", "/p h MeinGS");
+        bot.awayCommand = str(c, "awayCommand", "/p h AnderesGS");
+        bot.returnCommand = str(c, "returnCommand", "/p h MeinGS");
         hasAim = c.has("yaw");
         if (hasAim) { aimYaw = c.get("yaw").getAsFloat(); aimPitch = c.get("pitch").getAsFloat(); }
+        bot.awayUntil = c.has("awayUntil") ? c.get("awayUntil").getAsLong() : 0;
+        bot.resume();
     }
 
     @Override
     protected void fillSettings(List<SettingsElement> s) {
-        s.add(new BooleanElement("Bot aktiv", this, icon(Material.LEVER), "enabled", enabled).addCallback(v -> { enabled = v; state = State.IDLE; }));
+        s.add(new BooleanElement("Bot aktiv", this, icon(Material.LEVER), "enabled", bot.enabled).addCallback(this::setEnabled));
 
         s.add(new HeaderElement("Bot-Position (wo er wirft)"));
         s.add(coord("Bot X", "posX", posX, v -> posX = v));
@@ -143,7 +151,7 @@ public class ChunkBugAddon extends LabyModAddon {
         s.add(coord("Bot Z", "posZ", posZ, v -> posZ = v));
 
         s.add(new HeaderElement("Lampe (AN = Chunk ok, AUS = kaputt)"));
-        s.add(new BooleanElement("Lampe prüfen", this, icon(Material.REDSTONE_LAMP_OFF), "checkLamp", checkLamp).addCallback(v -> checkLamp = v));
+        s.add(new BooleanElement("Lampe prüfen", this, icon(Material.REDSTONE_LAMP_OFF), "checkLamp", bot.checkLamp).addCallback(v -> bot.checkLamp = v));
         s.add(coord("Lampe X", "lampX", lampX, v -> lampX = v));
         s.add(coord("Lampe Y", "lampY", lampY, v -> lampY = v));
         s.add(coord("Lampe Z", "lampZ", lampZ, v -> lampZ = v));
@@ -155,118 +163,99 @@ public class ChunkBugAddon extends LabyModAddon {
 
         s.add(new HeaderElement("Item & Zeiten"));
         s.add(new StringElement("Signatur-Text (leer = Bot-Name)", this, icon(Material.NAME_TAG), "signature", signature).addCallback(v -> signature = v));
-        s.add(number("Wartezeit (Sek.)", Material.WATCH, "waitSeconds", waitSeconds, v -> waitSeconds = v).setRange(5, 600));
-        s.add(number("Weg-Zeit (Min.)", Material.WATCH, "awayMinutes", awayMinutes, v -> awayMinutes = v).setRange(1, 120));
-        s.add(number("Kisten-Delay (ms)", Material.WATCH, "chestDelay", chestDelay, v -> chestDelay = v).setRange(100, 10_000));
+        s.add(number("Wartezeit (Sek.)", Material.WATCH, "waitSeconds", bot.waitSeconds, v -> bot.waitSeconds = v).setRange(5, 600));
+        s.add(number("Weg-Zeit (Min.)", Material.WATCH, "awayMinutes", bot.awayMinutes, v -> bot.awayMinutes = v).setRange(1, 120));
+        s.add(number("Kisten-Delay (ms)", Material.WATCH, "chestDelay", bot.chestDelay, v -> bot.chestDelay = v).setRange(100, 10_000));
 
         s.add(new HeaderElement("Befehle"));
-        s.add(new StringElement("Befehl: anderes GS", this, icon(Material.ENDER_PEARL), "awayCommand", awayCommand).addCallback(v -> awayCommand = v));
-        s.add(new StringElement("Befehl: zurück", this, icon(Material.ENDER_PEARL), "returnCommand", returnCommand).addCallback(v -> returnCommand = v));
+        s.add(new StringElement("Befehl: anderes GS", this, icon(Material.ENDER_PEARL), "awayCommand", bot.awayCommand).addCallback(v -> bot.awayCommand = v));
+        s.add(new StringElement("Befehl: zurück", this, icon(Material.ENDER_PEARL), "returnCommand", bot.returnCommand).addCallback(v -> bot.returnCommand = v));
     }
 
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getMinecraft();
-        EntityPlayerSP p = mc.thePlayer;
-        if (!enabled || p == null || mc.theWorld == null) return;
+        if (mc.thePlayer != null && mc.theWorld != null) bot.tick();
+    }
 
-        long now = System.currentTimeMillis();
-        long since = now - stateSince;
-        boolean atPos = p.getDistanceSq(posX + 0.5, posY, posZ + 0.5) < 4; // max. 2 Blöcke daneben
+    private boolean atPos(EntityPlayerSP p) { return p.getDistanceSq(posX + 0.5, posY, posZ + 0.5) < 4; } // max. 2 Blöcke daneben
 
-        switch (state) {
-            case IDLE:
-                if (!atPos) return;
-                int slot = signedSlot(p);
-                if (slot < 0) {
-                    if (now - lastWarn > 30_000) { // max. alle 30s zur Kiste
-                        lastWarn = now;
-                        if (!hasAim) { aimYaw = p.rotationYaw; aimPitch = p.rotationPitch; hasAim = true; } // ohne #cb pos: Blickrichtung vor der Kiste merken
-                        set(State.CHEST_LOOK);
-                    }
-                    return;
-                }
-                if (slot >= 9) { mc.playerController.windowClick(0, slot, 8, 2, p); return; } // aus dem Inventar in Hotbar-Slot 9 tauschen
-                p.inventory.currentItem = slot; // Slot-Wechsel wird im nächsten Tick an den Server geschickt
-                if (hasAim) { p.rotationYaw = aimYaw; p.rotationPitch = aimPitch; } // nach Kiste/Teleport wieder zum Trichter drehen
-                set(State.SELECTED);
-                return;
+    /** Verbindet den Ablauf in ChunkBot mit dem Spiel. */
+    private class GameBot extends ChunkBot {
+        private Minecraft mc() { return Minecraft.getMinecraft(); } // erst beim Benutzen holen: Addons laden evtl. vor dem Spiel
 
-            case CHEST_LOOK: // erst zur Kiste schauen, im nächsten Tick klicken
-                lookAt(p, chestX + 0.5, chestY + 0.5, chestZ + 0.5);
-                if (since < chestDelay) return;
-                mc.playerController.onPlayerRightClick(p, mc.theWorld, p.getHeldItem(), new BlockPos(chestX, chestY, chestZ),
-                        EnumFacing.UP, new Vec3(chestX + 0.5, chestY + 1, chestZ + 0.5));
-                set(State.CHEST_OPEN);
-                return;
+        @Override long now() { return System.currentTimeMillis(); }
+        @Override boolean atPos() { return ChunkBugAddon.this.atPos(mc().thePlayer); }
+        @Override boolean inventoryFree() { return mc().thePlayer.openContainer == mc().thePlayer.inventoryContainer; }
 
-            case CHEST_OPEN:
-                if (mc.currentScreen instanceof GuiChest) set(State.CHEST_TAKE);
-                else if (since > 5000 + chestDelay) { msg(p, "§cKiste ging nicht auf – Koordinaten/Abstand prüfen."); set(State.IDLE); }
-                return;
-
-            case CHEST_TAKE: // warten, bis der Server den Kisten-Inhalt geschickt hat
-                if (since < chestDelay) return;
-                if (!(mc.currentScreen instanceof GuiChest)) { set(State.IDLE); return; }
-                ContainerChest chest = (ContainerChest) p.openContainer;
-                int size = chest.getLowerChestInventory().getSizeInventory();
-                boolean took = false;
-                for (int i = 0; i < size && !took; i++) {
-                    if (isSigned(chest.getSlot(i).getStack(), p)) {
-                        mc.playerController.windowClick(chest.windowId, i, 0, 1, p); // Shift-Klick: ganzer Stack ins Inventar
-                        took = true;
-                    }
-                }
-                msg(p, took ? "Signierte Items aus der Kiste genommen." : "§cKeine signierten Items mehr in der Kiste! Nächster Versuch in 30s.");
-                set(State.CHEST_CLOSE);
-                return;
-
-            case CHEST_CLOSE:
-                if (since < chestDelay) return;
-                if (mc.currentScreen instanceof GuiChest) p.closeScreen();
-                set(State.IDLE);
-                return;
-
-            case SELECTED: // kurz warten, damit Slot und Blickrichtung beim Server sind (er wirft in Blickrichtung)
-                if (since < 300) return;
-                p.dropOneItem(false);
-                lampSeenOn = false;
-                set(State.WAITING);
-                return;
-
-            case WAITING: // erst nach dem Wurf: geht die Lampe irgendwann in der Wartezeit an?
-                Block lamp = lampBlock(mc);
-                if (lamp == Blocks.lit_redstone_lamp) lampSeenOn = true;
-                if (since < waitSeconds * 1000L) return;
-                if (signedItemLying(mc, p)) broken(p, "Item nach " + waitSeconds + "s nicht eingesaugt");
-                else if (checkLamp && !lampSeenOn && lamp == Blocks.redstone_lamp) broken(p, "Lampe ist nach dem Wurf nicht angegangen");
-                else { msg(p, "§aChunk OK – Item eingesaugt" + (lampSeenOn ? ", Lampe ging an." : ".")); set(State.IDLE); }
-                return;
-
-            case AWAY:
-                if (since < awayMinutes * 60_000L) return;
-                msg(p, "Gehe zurück zur Bot-Position.");
-                p.sendChatMessage(returnCommand);
-                set(State.RETURNING);
-                return;
-
-            case RETURNING:
-                if (atPos) { msg(p, "Zurück – teste weiter."); set(State.IDLE); }
-                else if (since > 60_000) { p.sendChatMessage(returnCommand); set(State.RETURNING); } // TP fehlgeschlagen -> nochmal
+        @Override int signedCount() {
+            int n = 0;
+            for (ItemStack stack : mc().thePlayer.inventory.mainInventory) if (isSigned(stack, mc().thePlayer)) n += stack.stackSize;
+            return n;
         }
+
+        @Override int lyingCount() {
+            AxisAlignedBB box = new AxisAlignedBB(posX - SEARCH_RADIUS, posY - SEARCH_RADIUS, posZ - SEARCH_RADIUS,
+                    posX + SEARCH_RADIUS, posY + SEARCH_RADIUS, posZ + SEARCH_RADIUS);
+            int n = 0;
+            for (EntityItem item : mc().theWorld.getEntitiesWithinAABB(EntityItem.class, box))
+                if (isSigned(item.getEntityItem(), mc().thePlayer)) n += item.getEntityItem().stackSize; // zählen, weil liegende Items verschmelzen
+            return n;
+        }
+
+        @Override void selectSigned() {
+            int slot = signedSlot(mc().thePlayer);
+            if (slot >= 9) { mc().playerController.windowClick(0, slot, 8, 2, mc().thePlayer); slot = 8; } // in Hotbar-Slot 9 tauschen
+            if (slot >= 0) mc().thePlayer.inventory.currentItem = slot; // geht im nächsten Tick an den Server
+        }
+
+        @Override boolean holdingSigned() { return isSigned(mc().thePlayer.getHeldItem(), mc().thePlayer); }
+
+        @Override void aim() {
+            EntityPlayerSP p = mc().thePlayer;
+            if (!hasAim) rememberAim(p);
+            p.rotationYaw = aimYaw;
+            p.rotationPitch = aimPitch;
+        }
+
+        @Override void throwOne() { mc().thePlayer.dropOneItem(false); }
+
+        @Override int lamp() {
+            Block b = mc().theWorld.getBlockState(new BlockPos(lampX, lampY, lampZ)).getBlock();
+            return b == Blocks.lit_redstone_lamp ? LAMP_ON : b == Blocks.redstone_lamp ? LAMP_OFF : LAMP_NONE;
+        }
+
+        @Override void lookAtChest() {
+            if (!hasAim) rememberAim(mc().thePlayer); // vor dem Drehen zur Kiste merken
+            lookAt(mc().thePlayer, chestX + 0.5, chestY + 0.5, chestZ + 0.5);
+        }
+
+        @Override void clickChest() {
+            mc().playerController.onPlayerRightClick(mc().thePlayer, mc().theWorld, mc().thePlayer.getHeldItem(), new BlockPos(chestX, chestY, chestZ),
+                    EnumFacing.UP, new Vec3(chestX + 0.5, chestY + 1, chestZ + 0.5));
+        }
+
+        @Override boolean chestOpen() { return mc().currentScreen instanceof GuiChest && mc().thePlayer.openContainer instanceof ContainerChest; }
+
+        @Override boolean takeFromChest() {
+            ContainerChest chest = (ContainerChest) mc().thePlayer.openContainer;
+            int size = chest.getLowerChestInventory().getSizeInventory();
+            for (int i = 0; i < size; i++) {
+                if (!isSigned(chest.getSlot(i).getStack(), mc().thePlayer)) continue;
+                mc().playerController.windowClick(chest.windowId, i, 0, 1, mc().thePlayer); // Shift-Klick: ganzer Stack ins Inventar
+                return true;
+            }
+            return false;
+        }
+
+        @Override void closeChest() { mc().thePlayer.closeScreen(); }
+        @Override void command(String cmd) { if (!cmd.trim().isEmpty()) mc().thePlayer.sendChatMessage(cmd.trim()); }
+        @Override void msg(String text) { ChunkBugAddon.msg(mc().thePlayer, text); }
+        @Override void saveAwayUntil() { getConfig().addProperty("awayUntil", awayUntil); saveConfig(); }
     }
 
-    private void broken(EntityPlayerSP p, String reason) {
-        msg(p, "§cChunk KAPUTT (" + reason + ") – gehe " + awayMinutes + " Min. weg.");
-        p.sendChatMessage(awayCommand);
-        set(State.AWAY);
-    }
-
-    // keine Lampe an der Stelle (nicht geladen/falsche Koordinate) -> Lampenprüfung wird ignoriert
-    private Block lampBlock(Minecraft mc) {
-        return mc.theWorld.getBlockState(new BlockPos(lampX, lampY, lampZ)).getBlock();
-    }
+    private void rememberAim(EntityPlayerSP p) { aimYaw = p.rotationYaw; aimPitch = p.rotationPitch; hasAim = true; }
 
     /** 0-8 = Hotbar, 9-35 = Inventar (gleich der Slot-Nummer im Spieler-Container). */
     private int signedSlot(EntityPlayerSP p) {
@@ -280,14 +269,6 @@ public class ChunkBugAddon extends LabyModAddon {
         p.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
     }
 
-    private boolean signedItemLying(Minecraft mc, EntityPlayerSP p) {
-        AxisAlignedBB box = new AxisAlignedBB(posX - SEARCH_RADIUS, posY - SEARCH_RADIUS, posZ - SEARCH_RADIUS,
-                posX + SEARCH_RADIUS, posY + SEARCH_RADIUS, posZ + SEARCH_RADIUS);
-        for (EntityItem item : mc.theWorld.getEntitiesWithinAABB(EntityItem.class, box))
-            if (isSigned(item.getEntityItem(), p)) return true;
-        return false;
-    }
-
     /** Signiert = Name oder Lore enthält den Signatur-Text (leer = Name des Bots). */
     private boolean isSigned(ItemStack stack, EntityPlayerSP p) {
         if (stack == null) return false;
@@ -299,8 +280,6 @@ public class ChunkBugAddon extends LabyModAddon {
         String needle = signature.trim().isEmpty() ? p.getName() : signature.trim();
         return EnumChatFormatting.getTextWithoutFormattingCodes(text.toString()).toLowerCase().contains(needle.toLowerCase());
     }
-
-    private void set(State s) { state = s; stateSince = System.currentTimeMillis(); }
 
     private static void msg(EntityPlayerSP p, String s) { p.addChatMessage(new ChatComponentText("§6[ChunkBug] §f" + s)); }
 
