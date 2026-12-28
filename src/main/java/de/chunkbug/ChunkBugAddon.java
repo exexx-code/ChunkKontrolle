@@ -33,6 +33,9 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import com.google.gson.JsonObject;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.IntConsumer;
 
@@ -47,7 +50,7 @@ public class ChunkBugAddon extends LabyModAddon {
     private static final double SEARCH_RADIUS = 8; // Blöcke um die Bot-Position, in denen nach dem geworfenen Item gesucht wird
 
     private int posX, posY, posZ, lampX, lampY, lampZ, chestX, chestY, chestZ;
-    private String signature;
+    private String signature, webhook = "";
     private float aimYaw, aimPitch; // Wurfrichtung (zum Trichter)
     private boolean hasAim;
     private final ChunkBot bot = new GameBot();
@@ -76,6 +79,10 @@ public class ChunkBugAddon extends LabyModAddon {
                 msg(p, "§aBot gestartet." + (atPos(p) ? "" : " §eDu stehst nicht auf der Bot-Position, er legt erst dort los."));
                 checkSetup(p);
                 break;
+            case "discord":
+                if (webhook.trim().isEmpty()) msg(p, "§cTrag zuerst im Menü den Discord-Webhook ein.");
+                else { bot.discord("✅ Test vom ChunkBug-Bot"); msg(p, "Testnachricht geschickt, schau in deinen Discord-Kanal."); }
+                break;
             case "stop": setEnabled(false); msg(p, "§cBot gestoppt."); break;
             case "pos":
                 BlockPos me = new BlockPos(p);
@@ -103,7 +110,7 @@ public class ChunkBugAddon extends LabyModAddon {
                         + "§f | Signiertes Item: " + (slot < 0 ? "§cnicht im Inventar" : "§aSlot " + (slot + 1)));
                 break;
             default:
-                msg(p, "#cb start | stop | status | pos (Standpunkt + Wurfrichtung) | lampe / kiste (Block, auf den du schaust)");
+                msg(p, "#cb start | stop | status | pos (Standpunkt + Wurfrichtung) | lampe / kiste (Block, auf den du schaust) | discord (Testnachricht)");
         }
         // Menü neu füllen, sonst zeigt es die alten Zahlen und überschreibt damit die neuen
         getSubSettings().clear();
@@ -158,6 +165,10 @@ public class ChunkBugAddon extends LabyModAddon {
         bot.waitSeconds = num(c, "waitSeconds", 30);
         bot.awayMinutes = num(c, "awayMinutes", 10);
         signature = str(c, "signature", "");
+        webhook = str(c, "webhook", "");
+        bot.lockCommands = str(c, "lockCommands", "");
+        bot.unlockCommands = str(c, "unlockCommands", "");
+        bot.locked = bool(c, "locked", false);
         bot.awayCommand = str(c, "awayCommand", "/p h AnderesGS");
         bot.returnCommand = str(c, "returnCommand", "/p h MeinGS");
         hasAim = c.has("yaw");
@@ -197,6 +208,11 @@ public class ChunkBugAddon extends LabyModAddon {
         s.add(new HeaderElement("Befehle"));
         s.add(new StringElement("Befehl: anderes GS", this, icon(Material.ENDER_PEARL), "awayCommand", bot.awayCommand).addCallback(v -> bot.awayCommand = v));
         s.add(new StringElement("Befehl: zurück", this, icon(Material.ENDER_PEARL), "returnCommand", bot.returnCommand).addCallback(v -> bot.returnCommand = v));
+        s.add(text("Bei kaputt, vor dem Weggehen (mit ; trennen)", "lockCommands", bot.lockCommands, v -> bot.lockCommands = v).maxLength(250));
+        s.add(text("Bei wieder OK (mit ; trennen)", "unlockCommands", bot.unlockCommands, v -> bot.unlockCommands = v).maxLength(250));
+
+        s.add(new HeaderElement("Discord (leer = aus, Test: #cb discord)"));
+        s.add(text("Webhook-Link (geheim halten!)", "webhook", webhook, v -> webhook = v).maxLength(250));
 
         s.add(new HeaderElement("Spieler informieren (Text leer = aus)"));
         s.add(text("Plot-Chat an", "plotOn", bot.plotOn, v -> bot.plotOn = v));
@@ -287,7 +303,39 @@ public class ChunkBugAddon extends LabyModAddon {
         @Override void closeChest() { mc().thePlayer.closeScreen(); }
         @Override void command(String cmd) { if (mc().thePlayer != null && !cmd.trim().isEmpty()) mc().thePlayer.sendChatMessage(cmd.trim()); }
         @Override void msg(String text) { if (mc().thePlayer != null) ChunkBugAddon.msg(mc().thePlayer, text); }
-        @Override void saveAwayUntil() { getConfig().addProperty("awayUntil", awayUntil); saveConfig(); }
+        @Override void saveState() { getConfig().addProperty("awayUntil", awayUntil); getConfig().addProperty("locked", locked); saveConfig(); }
+        @Override void discord(String text) {
+            String url = webhook.trim();
+            if (url.isEmpty()) return;
+            if (!url.matches("https://(\\w+\\.)?discord(app)?\\.com/api/webhooks/\\d+/[\\w-]+")) { msg("§cDer Discord-Webhook-Link im Menü stimmt nicht."); return; }
+            Thread t = new Thread(() -> { // nicht im Spiel-Thread, sonst ruckelt es
+                String error = post(url, text);
+                if (error != null) mc().addScheduledTask(() -> msg("§cDiscord-Nachricht kam nicht an (" + error + ")."));
+            }, "ChunkBug-Discord");
+            t.setDaemon(true);
+            t.start();
+        }
+    }
+
+    /** null = angekommen, sonst kurzer Grund. Nie den Link ausgeben: wer ihn hat, kann in den Kanal schreiben. */
+    static String post(String url, String text) {
+        try {
+            JsonObject none = new JsonObject(), body = new JsonObject();
+            none.add("parse", new com.google.gson.JsonArray()); // niemanden anpingen
+            body.addProperty("content", text);
+            body.add("allowed_mentions", none);
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(10_000);
+            c.setReadTimeout(10_000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("User-Agent", "ChunkBugAddon");
+            c.setDoOutput(true);
+            c.getOutputStream().write(body.toString().getBytes(StandardCharsets.UTF_8));
+            int code = c.getResponseCode();
+            c.disconnect();
+            return code / 100 == 2 ? null : "Code " + code;
+        } catch (java.io.IOException e) { return e.getClass().getSimpleName(); }
     }
 
     private void rememberAim(EntityPlayerSP p) { aimYaw = p.rotationYaw; aimPitch = p.rotationPitch; hasAim = true; }

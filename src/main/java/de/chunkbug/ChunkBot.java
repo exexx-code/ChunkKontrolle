@@ -43,8 +43,9 @@ abstract class ChunkBot {
 
     boolean enabled, checkLamp, refund;
     int waitSeconds, awayMinutes, chestOpenDelay, chestTakeDelay, chestCloseDelay;
-    String awayCommand = "", returnCommand = "", plotOn = "", plotOff = "", textBusy = "", textDone = "", textRefund = "";
+    String awayCommand = "", returnCommand = "", plotOn = "", plotOff = "", textBusy = "", textDone = "", textRefund = "", lockCommands = "", unlockCommands = "";
     long awayUntil; // > 0: Bot ist weg oder auf dem Rückweg. Wird gespeichert, damit er auch nach einem Neustart zurückkommt.
+    boolean locked; // Plot ist gesperrt. Wird auch gespeichert, sonst bliebe es nach einem Neustart zu.
 
     State state = State.IDLE;
     private long stateSince, arrivedAt = -1, pauseUntil;
@@ -54,7 +55,7 @@ abstract class ChunkBot {
     private final List<Refund> refunds = new ArrayList<>();
     private long nextSend, plotSentAt;
     private String plotText;               // wartet darauf, im Plot-Chat zu erscheinen
-    private boolean plotActive, plotBroken, busyAnnounced;
+    private boolean plotActive, plotBroken, busyAnnounced, problemReported;
 
     abstract long now();
     abstract boolean atPos();
@@ -78,16 +79,19 @@ abstract class ChunkBot {
     abstract void closeChest();
     abstract void command(String cmd);
     abstract void msg(String text);
-    abstract void saveAwayUntil();
+    abstract void discord(String text);
+    abstract void saveState();
 
     /** Nach Start/Stop: alles auf Anfang. */
     void reset() {
         set(State.IDLE);
         pauseUntil = 0;
         chestTries = throwTries = 0;
+        for (String c : commands(unlockCommands)) if (outbox.contains(c)) locked = true; // Entsperren war noch nicht fertig
+        if (locked) msg("§eDas Plot ist evtl. noch gesperrt. Der Bot entsperrt es beim nächsten „Chunk OK“, oder du machst es selbst: " + unlockCommands);
         outbox.clear();
         if (plotActive) command(plotOff);
-        plotActive = plotBroken = busyAnnounced = false;
+        plotActive = plotBroken = busyAnnounced = problemReported = false;
         plotText = null;
         for (Refund r : refunds) if (r.sentAt == 0) msg("§cNicht zurückgezahlt: " + r.name + " $" + r.amount);
         refunds.clear();
@@ -143,7 +147,7 @@ abstract class ChunkBot {
                 if (since < THROW_CONFIRM) return;
                 if (++throwTries >= MAX_TRIES) {
                     throwTries = 0;
-                    msg("§cItem lässt sich nicht werfen (Server lehnt es ab). Nächster Versuch in 30s.");
+                    problem("Item lässt sich nicht werfen (Server lehnt es ab).");
                     pauseUntil = now + PAUSE;
                 }
                 set(State.IDLE);
@@ -159,7 +163,7 @@ abstract class ChunkBot {
                 if (now >= awayUntil) {
                     if (!atPos) { msg("Gehe zurück zur Bot-Position."); outbox.addFirst(returnCommand); }
                     set(State.RETURNING);
-                } else if (atPos && awayTries < MAX_TRIES && since >= TP_CHECK) {
+                } else if (atPos && awayTries < MAX_TRIES && !outbox.contains(awayCommand) && now - stateSince >= TP_CHECK) {
                     awayTries++;
                     msg("§eNoch auf der Bot-Position – schicke den Weg-Befehl nochmal.");
                     outbox.addFirst(awayCommand);
@@ -168,7 +172,7 @@ abstract class ChunkBot {
                 return;
 
             case RETURNING:
-                if (atPos) { msg("Zurück – teste weiter."); setAwayUntil(0); set(State.IDLE); }
+                if (atPos) { msg("Zurück – teste weiter."); discord("🟡 Zurück auf der Bot-Position, teste den Chunk neu."); setAwayUntil(0); set(State.IDLE); }
                 else if (since >= RETURN_RETRY) { outbox.addFirst(returnCommand); set(State.RETURNING); }
                 return;
 
@@ -213,29 +217,51 @@ abstract class ChunkBot {
         if (signedCount() >= signedBefore) { broken("Item nicht eingesaugt, Bot hat es wieder aufgehoben"); return; }
         if (checkLamp && !lampSeenOn && lampSeenOff) { broken("Lampe ist nach dem Wurf nicht angegangen"); return; }
         if (checkLamp && !lampSeenOn) { // die Lampe am letzten Trichter entscheidet, der erste Trichter allein beweist nichts
-            msg("§cKeine Lampe an den Koordinaten gefunden – kein Urteil möglich. Setz sie mit #cb lampe. Nächster Versuch in 30s.");
+            problem("Keine Lampe an den Koordinaten gefunden – kein Urteil möglich. Setz sie mit #cb lampe.");
             pauseUntil = now() + PAUSE;
             set(State.IDLE);
             return;
         }
         msg("§aChunk OK – Item eingesaugt" + (lampSeenOn ? ", Lampe ging an." : "."));
-        if (busyAnnounced) { busyAnnounced = false; plotChat(textDone); }
+        if (locked) { outbox.addAll(commands(unlockCommands)); locked = false; saveState(); }
+        if (busyAnnounced) {
+            busyAnnounced = false;
+            plotChat(textDone);
+            discord("🟢 Chunk ist wieder OK, es geht weiter.");
+        } else if (problemReported) discord("🟢 Problem behoben, Chunk OK.");
+        problemReported = false;
         set(State.IDLE);
     }
 
     private void broken(String reason) {
         msg("§cChunk KAPUTT (" + reason + ") – gehe " + awayMinutes + " Min. weg.");
+        discord("🔴 Chunk kaputt (" + reason + "). Bin " + awayMinutes + " Min. weg.");
         if (!busyAnnounced) { busyAnnounced = true; plotChat(textBusy); } // vor dem Teleport, sonst landet es auf dem anderen GS
+        List<String> lock = commands(lockCommands);
+        if (!locked && !lock.isEmpty()) { outbox.addAll(lock); locked = true; }
         outbox.add(awayCommand);
         awayTries = 1;
         setAwayUntil(now() + awayMinutes * 60_000L);
         set(State.AWAY);
     }
 
+    /** Meldet im Chat jedes Mal, auf Discord nur einmal bis zum nächsten OK. */
+    private void problem(String reason) {
+        msg("§c" + reason + " Nächster Versuch in 30s.");
+        if (!problemReported) { problemReported = true; discord("⚠️ " + reason); }
+    }
+
+    /** "/a; /b" -> [/a, /b]. Alles ohne / fällt weg, sonst landet es im Chat. */
+    static List<String> commands(String list) {
+        List<String> result = new ArrayList<>();
+        for (String c : list.split(";")) if (c.trim().startsWith("/")) result.add(c.trim());
+        return result;
+    }
+
     private void chestFailed(String reason) {
         chestTries = 0;
         if (chestOpen()) closeChest();
-        msg("§c" + reason + " Nächster Versuch in 30s.");
+        problem(reason);
         pauseUntil = now() + PAUSE;
         set(State.IDLE);
     }
@@ -301,6 +327,7 @@ abstract class ChunkBot {
         if (outbox.isEmpty() || now < nextSend) return;
         String cmd = outbox.poll();
         nextSend = now + SEND_GAP;
+        if (state == State.AWAY && cmd.equals(awayCommand)) stateSince = now; // ab jetzt auf den Teleport warten, nicht ab dem Einreihen
         if (cmd.equals(plotOn)) plotActive = true;
         else if (cmd.equals(plotOff)) plotActive = false;
         else if (cmd.startsWith("/pay ")) {
@@ -318,7 +345,7 @@ abstract class ChunkBot {
     private void setAwayUntil(long t) {
         if (awayUntil == t) return;
         awayUntil = t;
-        saveAwayUntil();
+        saveState();
     }
 
     private void set(State s) { state = s; stateSince = now(); }

@@ -1,10 +1,10 @@
-# ChunkBug Checker 1.2.1
+# ChunkBug Checker 1.3.0
 
 LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbug-Chunk noch funktioniert.
 
 ## Installation
 
-1. `ChunkBugAddon-1.2.1.jar` unten unter **Assets** herunterladen.
+1. `ChunkBugAddon-1.3.0.jar` unten unter **Assets** herunterladen.
 2. In den Ordner `%appdata%\.minecraft\LabyMod\addons-1.8` kopieren (Ordner anlegen, falls er fehlt).
 3. **Alte Versionen (1.0 bis 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
 4. LabyMod 1.8.9 starten → Einstellungen → Addons → **ChunkBug Checker**.
@@ -30,8 +30,13 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 | `#cb status` | Zustand, Position, Lampe AN/AUS, signiertes Item |
 | `#cb pos` | Bot-Position + Wurfrichtung = wo du stehst und hinschaust |
 | `#cb lampe` / `#cb kiste` | Koordinaten = Block, auf den du schaust |
+| `#cb discord` | Testnachricht an deinen Discord-Webhook |
 
 ## Bugfixes und Änderungen
+
+### 1.3.0
+- **Neu: Discord-Meldungen.** Webhook-Link im Menü eintragen. Der Bot meldet: Chunk kaputt, wieder zurück, Chunk wieder OK, Kiste leer und andere Probleme. Den Link geheim halten, denn wer ihn hat, kann in den Kanal schreiben.
+- **Neu: eigene Befehle bei kaputt und bei wieder OK**, z. B. um das Plot zu sperren und wieder zu öffnen. Mehrere mit `;` trennen, z. B. `/p deny *; /p deny *`. Der Bot merkt sich die Sperre auch über einen Neustart. Stoppst du ihn, solange gesperrt ist, sagt er Bescheid.
 
 ### 1.2.1
 - **Neu: Item-Name auf Deutsch und Englisch.** Statt einer Signatur geht auch der Item-Name, z. B. `Black Stained Glass`. Der englische Name passt in jeder Spielsprache, der deutsche bei deutschem Minecraft. Achtung: Mit einem Item-Namen nimmt der Bot jedes Item dieser Sorte, auch unsignierte.

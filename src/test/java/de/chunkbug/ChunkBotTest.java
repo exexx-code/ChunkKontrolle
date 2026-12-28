@@ -75,7 +75,9 @@ public class ChunkBotTest {
         }
         void pay(String line) { onMessage("§r§6Supreme§r§8 ┃ §r§6X §r§ahat dir $1 gegeben.§r", line); }
         void msg(String t) { log.add(t); }
-        void saveAwayUntil() { }
+        void saveState() { }
+        final List<String> dc = new ArrayList<>();
+        void discord(String t) { dc.add(t); }
     }
 
     static int tests;
@@ -165,6 +167,26 @@ public class ChunkBotTest {
         s.run(60); check(s.count("CMD /pay") == 0, "gefälschte Zahlungen", s);
         s = new Sim(); s.hopper = false; s.run(60); for (int i = 0; i < 20; i++) s.pay("Hero ┃ Spieler" + i + " hat dir $5 gegeben.§r§a [✔]§r");
         s.run(200); check(s.count("CMD /pay") == 20 && !s.tooFast && s.count("nicht bestätigt") == 0, "20 Zahlungen: alle einmal, kein Spam", s);
+
+        // Plot sperren und Discord
+        String sperren = "/p deny *; /p deny *", frei = "/p undeny *;/p undeny *; /p undeny * ;/p trust Bot_1; huhu";
+        s = new Sim(); s.hopper = false; s.lockCommands = sperren; s.unlockCommands = frei; s.run(100);
+        check(s.count("CMD /p deny *") == 2 && s.tps == 1 && s.locked && !s.tooFast && s.log.indexOf("CMD /p deny *") > s.log.indexOf("CMD Kontrolle laeuft")
+                && s.log.lastIndexOf("CMD /p deny *") < s.log.indexOf("CMD /weg"), "sperrt zweimal: nach der Meldung, vor dem Teleport", s);
+        check(s.count("undeny") == 0 && s.dc.size() == 1 && s.dc.get(0).contains("kaputt"), "solange kaputt: bleibt gesperrt, eine Discord-Meldung", s);
+        s.run(600); check(s.count("CMD /p deny *") == 2 && s.count("undeny") == 0 && s.count("KAPUTT") == 2, "wieder kaputt: nicht nochmal sperren", s);
+        s.hopper = true; s.lying = 0; s.run(700);
+        check(s.count("CMD /p undeny *") == 3 && s.count("CMD /p trust Bot_1") == 1 && s.count("huhu") == 0 && !s.locked && !s.tooFast
+                && s.log.lastIndexOf("CMD /p undeny *") < s.log.indexOf("CMD /p trust Bot_1") && s.log.indexOf("CMD /p undeny *") > s.log.indexOf("CMD /zurück"), "wieder OK: dreimal entsperren, dann trust", s);
+        check(s.dc.stream().filter(l -> l.contains("wieder OK")).count() == 1, "Discord: einmal wieder OK", s);
+        s = new Sim(); s.hopper = false; s.lockCommands = "/a;/b;/c;/d;/e;/f;/g;/h;/i;/j"; s.run(150); check(s.tps == 1, "lange Befehlsliste: Weg-Befehl nur einmal", s);
+        old = new Sim(); old.hopper = false; old.lockCommands = sperren; old.run(100);
+        s = new Sim(); s.time = old.time; s.atPos = false; s.awayUntil = old.awayUntil; s.locked = old.locked; s.unlockCommands = frei; s.resume(); s.run(700);
+        check(s.count("CMD /p undeny *") == 3 && !s.locked, "nach Neustart trotzdem entsperren", s);
+        s = new Sim(); s.locked = true; s.unlockCommands = frei; while (s.locked && s.time < 1_100_000) s.run(0.05); check(!s.locked, "Entsperren eingereiht", s); s.enabled = false; s.reset();
+        check(s.locked && s.count("evtl. noch gesperrt") == 1, "Stop mitten im Entsperren: merken und melden", s);
+        s = new Sim(); s.chest = 0; s.run(400); check(s.count("Keine signierten Items") > 3 && s.dc.size() == 1, "Kiste leer: Discord nur einmal", s);
+        s = new Sim(); s.run(1500); check(s.dc.isEmpty(), "läuft alles: Discord bleibt still", s);
 
         s = new Sim(); s.chest = 1000; s.run(8 * 3600); check(s.count("KAPUTT") == 0 && s.thrown == s.count("Chunk OK") + (s.state == ChunkBot.State.WAITING || s.state == ChunkBot.State.THROWN ? 1 : 0), "8 Stunden am Stück: jeder Wurf hat ein Urteil", s);
         System.out.println(tests + " Prüfungen OK");
