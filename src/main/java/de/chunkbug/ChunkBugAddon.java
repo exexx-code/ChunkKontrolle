@@ -82,7 +82,7 @@ public class ChunkBugAddon extends LabyModAddon {
                 break;
             case "discord":
                 if (webhook.trim().isEmpty()) msg(p, "§cTrag zuerst im Menü den Discord-Webhook ein.");
-                else { bot.discord("✅ Test vom ChunkBug-Bot"); msg(p, "Testnachricht geschickt, schau in deinen Discord-Kanal."); }
+                else { bot.discord("✅ Verbindung steht\nTestnachricht vom ChunkBug-Bot."); msg(p, "Testnachricht geschickt, schau in deinen Discord-Kanal."); }
                 break;
             case "stop": setEnabled(false); msg(p, "§cBot gestoppt."); break;
             case "pos":
@@ -317,8 +317,9 @@ public class ChunkBugAddon extends LabyModAddon {
             String url = webhook.trim();
             if (url.isEmpty()) return;
             if (!url.matches("https://(\\w+\\.)?discord(app)?\\.com/api/webhooks/\\d+/[\\w-]+")) { msg("§cDer Discord-Webhook-Link im Menü stimmt nicht."); return; }
+            String footer = "ChunkBug Checker" + (mc().thePlayer == null ? "" : " • " + mc().thePlayer.getName());
             Thread t = new Thread(() -> { // nicht im Spiel-Thread, sonst ruckelt es
-                String error = post(url, text);
+                String error = post(url, text, footer);
                 if (error != null) mc().addScheduledTask(() -> msg("§cDiscord-Nachricht kam nicht an (" + error + ")."));
             }, "ChunkBug-Discord");
             t.setDaemon(true);
@@ -327,11 +328,20 @@ public class ChunkBugAddon extends LabyModAddon {
     }
 
     /** null = angekommen, sonst kurzer Grund. Nie den Link ausgeben: wer ihn hat, kann in den Kanal schreiben. */
-    static String post(String url, String text) {
+    static String post(String url, String text, String footer) {
         try {
-            JsonObject none = new JsonObject(), body = new JsonObject();
+            JsonObject none = new JsonObject(), body = new JsonObject(), card = new JsonObject(), foot = new JsonObject();
+            com.google.gson.JsonArray cards = new com.google.gson.JsonArray();
+            String[] parts = text.split("\n", 2);
             none.add("parse", new com.google.gson.JsonArray()); // niemanden anpingen
-            body.addProperty("content", text);
+            card.addProperty("title", parts[0]);
+            card.addProperty("description", parts.length > 1 ? parts[1] : "");
+            card.addProperty("color", text.startsWith("✅") ? 0x2ECC71 : text.startsWith("🚨") ? 0xE74C3C : text.startsWith("⚠") ? 0xF1C40F : 0x3498DB);
+            card.addProperty("timestamp", java.time.Instant.now().toString());
+            foot.addProperty("text", footer);
+            card.add("footer", foot);
+            cards.add(card);
+            body.add("embeds", cards);
             body.add("allowed_mentions", none);
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(10_000);

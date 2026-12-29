@@ -80,6 +80,7 @@ abstract class ChunkBot {
     abstract void closeChest();
     abstract void command(String cmd);
     abstract void msg(String text);
+    /** Erste Zeile = Überschrift der Karte, ihr Symbol bestimmt die Farbe, der Rest ist der Text. */
     abstract void discord(String text);
     abstract void saveState();
 
@@ -177,7 +178,7 @@ abstract class ChunkBot {
                 return;
 
             case RETURNING:
-                if (atPos) { msg("Zurück – teste weiter."); discord("🟡 Zurück auf der Bot-Position, teste den Chunk neu."); setAwayUntil(0); set(State.IDLE); }
+                if (atPos) { msg("Zurück – teste weiter."); discord("🔄 Neuer Test\nBot ist zurück auf seiner Position und testet den Chunk noch einmal."); setAwayUntil(0); set(State.IDLE); }
                 else if (since >= RETURN_RETRY) { outbox.addFirst(returnCommand); set(State.RETURNING); }
                 return;
 
@@ -236,15 +237,15 @@ abstract class ChunkBot {
             busyAnnounced = false;
             plotChat(textDone);
         }
-        if (wasBusy || wasLocked) discord("🟢 Chunk ist wieder OK, es geht weiter.");
-        else discord(problemReported ? "🟢 Problem behoben, Chunk OK." : "🟢 Chunk OK, Test bestanden.");
+        if (wasBusy || wasLocked) discord("✅ Chunk ist wieder OK\nTest bestanden, es geht normal weiter.");
+        else discord(problemReported ? "✅ Problem behoben\nTest bestanden, der Chunk ist OK." : "✅ Chunk OK\nTest bestanden, der Chunk funktioniert.");
         problemReported = false;
         set(State.IDLE);
     }
 
     private void broken(String reason) {
         msg("§cChunk KAPUTT (" + reason + ") – gehe " + awayMinutes + " Min. weg.");
-        discord("🔴 Chunk kaputt (" + reason + "). Bin " + awayMinutes + " Min. weg.");
+        discord("🚨 Chunk ist kaputt\n**Grund:** " + reason + "\n**Nächster Test:** in " + awayMinutes + " Minuten");
         if (!busyAnnounced) { busyAnnounced = true; plotChat(textBusy); } // vor dem Teleport, sonst landet es auf dem anderen GS
         List<String> lock = commands(lockCommands);
         if (!locked && !lock.isEmpty()) { outbox.addAll(lock); locked = true; }
@@ -257,7 +258,7 @@ abstract class ChunkBot {
     /** Meldet im Chat jedes Mal, auf Discord nur einmal bis zum nächsten OK. */
     private void problem(String reason) {
         msg("§c" + reason + " Nächster Versuch in 30s.");
-        if (!problemReported) { problemReported = true; discord("⚠️ " + reason); }
+        if (!problemReported) { problemReported = true; discord("⚠️ Test nicht möglich\n" + reason); }
     }
 
     /** "/a; /b" -> [/a, /b]. Alles ohne / fällt weg, sonst landet es im Chat. */

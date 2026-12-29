@@ -1,10 +1,10 @@
-# ChunkBug Checker 1.3.2
+# ChunkBug Checker 1.3.3
 
 LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbug-Chunk noch funktioniert.
 
 ## Installation
 
-1. `ChunkBugAddon-1.3.2.jar` unten unter **Assets** herunterladen.
+1. `ChunkBugAddon-1.3.3.jar` unten unter **Assets** herunterladen.
 2. In den Ordner `%appdata%\.minecraft\LabyMod\addons-1.8` kopieren (Ordner anlegen, falls er fehlt).
 3. **Alte Versionen (1.0 bis 1.1.0) aus dem Ordner löschen**, sonst lädt LabyMod das Addon doppelt.
 4. LabyMod 1.8.9 starten → Einstellungen → Addons → **ChunkBug Checker**.
@@ -33,6 +33,9 @@ LabyMod-3-Addon für Minecraft 1.8.9. Der Bot prüft automatisch, ob ein Chunkbu
 | `#cb discord` | Testnachricht an deinen Discord-Webhook |
 
 ## Bugfixes und Änderungen
+
+### 1.3.3
+- **Schönere Discord-Meldungen:** farbige Karten mit Überschrift, Grund, Uhrzeit und Name des Bots. Grün = OK, Rot = kaputt, Gelb = Test nicht möglich, Blau = neuer Test.
 
 ### 1.3.2
 - **Discord meldet jetzt jeden bestandenen Test,** auch wenn der Chunk gleich beim ersten Mal OK ist.
