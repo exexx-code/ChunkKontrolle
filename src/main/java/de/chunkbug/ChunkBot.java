@@ -237,7 +237,7 @@ abstract class ChunkBot {
             plotChat(textDone);
         }
         if (wasBusy || wasLocked) discord("🟢 Chunk ist wieder OK, es geht weiter.");
-        else if (problemReported) discord("🟢 Problem behoben, Chunk OK.");
+        else discord(problemReported ? "🟢 Problem behoben, Chunk OK." : "🟢 Chunk OK, Test bestanden.");
         problemReported = false;
         set(State.IDLE);
     }

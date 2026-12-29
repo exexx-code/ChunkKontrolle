@@ -188,7 +188,7 @@ public class ChunkBotTest {
         s = new Sim(); s.locked = true; s.unlockCommands = frei; while (s.locked && s.time < 1_100_000) s.run(0.05); check(!s.locked, "Entsperren eingereiht", s); s.enabled = false; s.reset();
         check(s.locked && s.count("evtl. noch gesperrt") == 1, "Stop mitten im Entsperren: merken und melden", s);
         s = new Sim(); s.chest = 0; s.run(400); check(s.count("Keine signierten Items") > 3 && s.dc.size() == 1, "Kiste leer: Discord nur einmal", s);
-        s = new Sim(); s.run(1500); check(s.dc.isEmpty(), "läuft alles: Discord bleibt still", s);
+        s = new Sim(); s.again = false; s.run(1500); check(s.dc.size() == 1 && s.dc.get(0).contains("Chunk OK"), "gleich OK: genau eine Discord-Meldung", s);
 
         s = new Sim(); s.again = false; s.run(3600); check(s.count("Chunk OK") == 1 && s.thrown == 1 && s.chest == 63 && s.inv == 0, "OK: genau ein Item, dann Schluss", s);
         s.rejoined(); s.run(600); check(s.count("Chunk OK") == 2 && s.thrown == 2, "neuer Beitritt: genau ein neuer Test", s);
